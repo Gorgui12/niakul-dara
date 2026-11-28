@@ -1,0 +1,42 @@
+export interface ServerConfig {
+  port: number;
+  production: boolean;
+  tokenSecret: string;
+  pspWebhookSecret: string;
+  carrierWebhookSecret: string;
+  /** Origines front autorisées (CORS_ORIGINS, séparées par des virgules). */
+  allowedOrigins: string[];
+  /** Jeu d'essai fictif + mode test de paiement (DEV_MODE=1). Jamais en production. */
+  devMode: boolean;
+  /** Webhook interne pour invalider le cache du storefront (optionnel). */
+  revalidate: { url: string; secret: string } | null;
+}
+
+/**
+ * Lit la configuration depuis l'environnement et échoue vite si elle est incomplète ou faible.
+ * Les messages d'erreur citent les NOMS des variables, jamais leurs valeurs.
+ */
+export function loadConfig(env: Record<string, string | undefined>): ServerConfig {
+  const problems: string[] = [];
+  const need = (name: string, minLen = 1): string => {
+    const v = env[name];
+    if (!v || v.length < minLen) problems.push(minLen > 1 ? `${name} (au moins ${minLen} caractères)` : name);
+    return v ?? "";
+  };
+  const tokenSecret = need("TOKEN_SECRET", 32);
+  const pspWebhookSecret = need("PSP_WEBHOOK_SECRET", 16);
+  const carrierWebhookSecret = need("CARRIER_WEBHOOK_SECRET", 16);
+  const portRaw = env["PORT"] ?? "3000";
+  const port = Number(portRaw);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) problems.push("PORT (entier entre 0 et 65535)");
+  const secrets = [tokenSecret, pspWebhookSecret, carrierWebhookSecret].filter(Boolean);
+  if (new Set(secrets).size !== secrets.length) problems.push("les trois secrets doivent être distincts");
+  const devMode = env["DEV_MODE"] === "1";
+  if (devMode && env["NODE_ENV"] === "production") problems.push("DEV_MODE=1 interdit en production");
+  const allowedOrigins = (env["CORS_ORIGINS"] ?? "http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176").split(",").map((x) => x.trim()).filter(Boolean);
+  const revalidateUrl = env["REVALIDATE_URL"];
+  const revalidateSecret = env["REVALIDATE_SECRET"] ?? "";
+  if (revalidateUrl && revalidateSecret.length < 16) problems.push("REVALIDATE_SECRET (au moins 16 caractères si REVALIDATE_URL est défini)");
+  if (problems.length > 0) throw new Error(`Configuration invalide : ${problems.join(", ")}`);
+  return { port, production: env["NODE_ENV"] === "production", tokenSecret, pspWebhookSecret, carrierWebhookSecret, allowedOrigins, devMode, revalidate: revalidateUrl ? { url: revalidateUrl, secret: revalidateSecret } : null };
+}

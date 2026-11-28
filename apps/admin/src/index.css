@@ -1,0 +1,16 @@
+@import "../../../packages/ui/src/styles.css";
+
+@layer base {
+  body { @apply bg-mist text-ink; }
+  h1, h2, h3 { @apply tracking-tight; }
+}
+@layer components {
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+dialog.sheet { @apply m-0 h-full max-h-none w-[min(20rem,90vw)] border-0 bg-white p-0 shadow-xl; margin-left: auto; }
+dialog.sheet::backdrop { background: rgba(13, 27, 62, 0.45); }
+dialog.modal { @apply w-[min(30rem,92vw)] rounded-xl border-0 bg-white p-0 shadow-xl; }
+dialog.modal::backdrop { background: rgba(13, 27, 62, 0.45); }

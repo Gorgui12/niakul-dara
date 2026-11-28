@@ -1,0 +1,8 @@
+node_modules
+dist
+.next/
+*.tsbuildinfo
+.env
+dev*.log
+test-results/
+product-catalog*.xlsx

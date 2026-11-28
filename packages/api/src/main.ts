@@ -1,0 +1,123 @@
+import { getCountryConfig } from "@nakul/config-country";
+import { DeliveryService } from "@nakul/delivery";
+import { FakeCarrier, ShipmentService } from "@nakul/fulfillment";
+import { Inventory } from "@nakul/inventory";
+import { Ledger } from "@nakul/ledger";
+import { DEV_PASSWORD, Marketplace, opsRoleOf, seedDev, type Role, type User } from "@nakul/marketplace";
+import { OperationsCenter } from "@nakul/operations";
+import { FakeProvider, PaymentService } from "@nakul/payments";
+import { SupportCenter, type Viewer } from "@nakul/support";
+import { createApp } from "./app.js";
+import { loadConfig, type ServerConfig } from "./config.js";
+import { syncMission } from "./delivery-bridge.js";
+import { RateLimiter } from "./rate-limit.js";
+
+/** Assemble l'application. Séparé de `main` pour que les tests d'API démarrent la même chose que le vrai serveur. */
+export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now(), log?: Parameters<typeof createApp>[0]["log"]) {
+  const provider = new FakeProvider(cfg.pspWebhookSecret);
+  const payments = new PaymentService(new Ledger(), provider);
+  const ops = new OperationsCenter(now);
+  const inventory = new Inventory();
+  // Invalidation du cache du storefront : regroupée (au plus un appel par seconde), jamais bloquante, échec toléré
+  // (le cache expire de toute façon via `revalidate`).
+  let pending: ReturnType<typeof setTimeout> | null = null;
+  const notifyStorefront = (tags: string[]) => {
+    if (!cfg.revalidate || pending) return;
+    const { url, secret } = cfg.revalidate;
+    pending = setTimeout(() => {
+      pending = null;
+      fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-revalidate-secret": secret }, body: JSON.stringify({ tags }) }).catch(() => undefined);
+    }, 1000);
+    pending.unref?.();
+  };
+  // La devise et le taux de commission proviennent de la configuration pays (une seule source de vérité).
+  // `deliveryFeeMinor` reste une hypothèse locale tant que la grille tarifaire La Poste n'est pas contractualisée.
+  const country = getCountryConfig("SN");
+  const market = new Marketplace({
+    onCatalogChange: notifyStorefront,
+    now, inventory, payments,
+    commissionBps: country.defaultCommissionBps,
+    commissionRule: { id: `country:${country.country}`, version: 1, effectiveFrom: 0, rateBps: country.defaultCommissionBps, fixedMinor: 0, currency: country.currency.code, basis: "ITEM_SUBTOTAL", scope: {} },
+    deliveryFeeMinor: 2000, currency: country.currency.code, paymentTtlMinutes: 15,
+    // Politique de rétractation / retours issue de la configuration pays (source de vérité) : les fonds
+    // vendeur ne deviennent reversables qu'après cette fenêtre, sauf litige. Le seuil d'approbation à deux
+    // regards suit la même source qu'un éventuel plafond ; `minPayoutMinor` reste une hypothèse locale.
+    returnWindowDays: country.returnPolicy.returnRequestWindowDays,
+    sessionTtlMs: 7 * 24 * 3_600_000, providerPrefix: "fake",
+    audit: (e) => { ops.audit.append(now(), e.actor, e.action, e.subject, e.detail); },
+    onAttention: (c) => { ops.ingest({ source: c.source, sourceId: c.sourceId, kind: c.kind, detail: c.detail, orderId: c.orderId, amountAtStakeMinor: c.amountMinor }); },
+  });
+
+  const delivery = new DeliveryService(now);
+  const sync = (missionId: string) => { syncMission(market, delivery, missionId); };
+
+  // Centre de support : les faits de commande sont relus en direct (aucune copie), les décisions
+  // financières restent manuelles, et les dossiers sensibles remontent au centre d'opérations.
+  const roleOfKind = (k: Viewer["kind"]): Role => (k === "STAFF" ? "ADMIN" : k === "SELLER" ? "SELLER" : "BUYER");
+  const asUser = (v: Viewer): User => ({ id: v.id, email: "", name: v.name, role: roleOfKind(v.kind), ...(v.permissions ? { permissions: v.permissions as NonNullable<User["permissions"]> } : {}) });
+  const support = new SupportCenter({
+    now,
+    orderFacts: (v, orderId) => market.orderFacts({ id: v.id, role: roleOfKind(v.kind) }, orderId),
+    ops: (r) => { ops.ingest({ source: r.source, sourceId: r.sourceId, kind: r.kind, detail: r.detail, ...(r.orderId ? { orderId: r.orderId } : {}), amountAtStakeMinor: r.amountMinor }); },
+    audit: (e) => { ops.audit.append(now(), e.actorId, e.action, e.subject, e.detail ?? ""); },
+    legacyClaim: (v, sellerOrderId, reason) => { const r = market.openClaim(asUser(v), sellerOrderId, reason); return r.ok ? r.value.id : null; },
+    seedHelp: true,
+  });
+
+  const seeded = cfg.devMode ? seedDev(market, inventory) : null;
+  if (cfg.devMode) {
+    // Livreur d'essai : compte existant (acheteur) relié à un livreur vérifié, pour exercer l'application livreur.
+    const account = market.register({ email: "livreur@nakul.test", password: DEV_PASSWORD, name: "Livreur Test", role: "BUYER" });
+    if (account.ok) {
+      const driver = delivery.registerDriver({ name: "Livreur Test", phone: "+221770000001" });
+      delivery.linkAccount(driver.id, account.value.id);
+      delivery.decideDriver(driver.id, "VERIFIED", "seed");
+      delivery.setAvailability(driver.id, "AVAILABLE");
+    }
+  }
+  const app = createApp({
+    payments, paymentProvider: provider, shipments: new ShipmentService(new FakeCarrier(cfg.carrierWebhookSecret)), ops,
+    tokenSecret: cfg.tokenSecret, now,
+    limits: { webhooks: new RateLimiter(100, 50, now), ops: new RateLimiter(30, 5, now) },
+    ...(log ? { log } : {}),
+    shop: {
+      market, payments, delivery: { service: delivery, sync }, now, allowedOrigins: cfg.allowedOrigins, secureCookies: cfg.production, sessionTtlMs: 7 * 24 * 3_600_000,
+      support: { center: support, sellerStoreId: (u) => { const r = market.sellerProfile(u); return r.ok ? r.value.store.id : null; } },
+      // Aucun moyen de paiement réel n'est configuré : la liste reste vide tant que PayDunya n'est pas branché.
+      paymentMethods: [],
+      test: cfg.devMode ? { provider, now } : null,
+      limits: { auth: new RateLimiter(10, 0.2, now), checkout: new RateLimiter(10, 0.5, now) },
+      applyEffects: (e) => market.applyEffects(e),
+      opsSummary: (u) => { const r = opsRoleOf(u.staffRole); if (!r) return null; const q = ops.queue({ id: u.id, role: r }); return { open: q.length, overdue: q.filter((c) => now() > c.dueAt).length }; },
+      audit: {
+        list: (f) => {
+          const limit = Math.min(Math.max(f.limit ?? 50, 1), 200); const offset = Math.max(f.offset ?? 0, 0);
+          const all = [...ops.audit.list()].reverse().filter((e) => (!f.actor || e.actor === f.actor) && (!f.action || e.action === f.action) && (!f.subject || e.subject.includes(f.subject)));
+          const parse = (d: string): unknown => { try { return JSON.parse(d); } catch { return d; } };
+          return {
+            items: all.slice(offset, offset + limit).map((e) => ({ seq: e.seq, at: e.at, actor: e.actor, actorName: e.actor === "system" ? "Système" : market.displayName(e.actor), action: e.action, subject: e.subject, detail: parse(e.detail), hash: e.hash.slice(0, 12) })),
+            total: all.length, limit, offset, intact: ops.audit.verify() === null, generatedAt: now(),
+          };
+        },
+      },
+    },
+  });
+  return { app, market, payments, ops, inventory, delivery, support, seeded };
+}
+
+/**
+ * Point d'entrée. Échoue vite si la configuration est incomplète.
+ * En production, refuse de démarrer tant que les adaptateurs réels (PayDunya, La Poste) ne sont pas branchés :
+ * les faux prestataires ne doivent jamais traiter de vrais paiements.
+ */
+export async function main(env: Record<string, string | undefined> = process.env) {
+  const cfg = loadConfig(env);
+  if (cfg.production) {
+    throw new Error("Production refusée : adaptateurs PayDunya et La Poste non implémentés (voir docs/MISE-EN-PRODUCTION.md)");
+  }
+  const built = buildApp(cfg, () => Date.now(), (e) => console.log(JSON.stringify({ t: new Date().toISOString(), ...e })));
+  const server = await built.app.listen(cfg.port);
+  setInterval(() => { void built.market.sweep(); }, 30_000).unref();
+  console.log(JSON.stringify({ t: new Date().toISOString(), msg: "listening", port: cfg.port, devMode: cfg.devMode }));
+  return server;
+}

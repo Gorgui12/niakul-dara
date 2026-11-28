@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "outDir": "dist", "rootDir": "src" },
+  "include": ["src"],
+  "references": [{ "path": "../domain" }, { "path": "../inventory" }, { "path": "../ledger" }, { "path": "../finance" }, { "path": "../aftersales" }, { "path": "../payments" }]
+}

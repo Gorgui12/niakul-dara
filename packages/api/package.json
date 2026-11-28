@@ -1,0 +1,20 @@
+{
+  "name": "@nakul/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@nakul/config-country": "workspace:*",
+    "@nakul/delivery": "workspace:*",
+    "@nakul/domain": "workspace:*",
+    "@nakul/fulfillment": "workspace:*",
+    "@nakul/ledger": "workspace:*",
+    "@nakul/operations": "workspace:*",
+    "@nakul/payments": "workspace:*",
+    "@nakul/marketplace": "workspace:*",
+    "@nakul/inventory": "workspace:*",
+    "@nakul/support": "workspace:*"
+  }
+}

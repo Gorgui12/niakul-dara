@@ -1,0 +1,56 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/config-country"
+    },
+    {
+      "path": "packages/domain"
+    },
+    {
+      "path": "packages/ledger"
+    },
+    {
+      "path": "packages/finance"
+    },
+    {
+      "path": "packages/catalog"
+    },
+    {
+      "path": "packages/inventory"
+    },
+    {
+      "path": "packages/spatial"
+    },
+    {
+      "path": "packages/payments"
+    },
+    {
+      "path": "packages/fulfillment"
+    },
+    {
+      "path": "packages/delivery"
+    },
+    {
+      "path": "packages/aftersales"
+    },
+    {
+      "path": "packages/operations"
+    },
+    {
+      "path": "packages/support"
+    },
+    {
+      "path": "packages/db"
+    },
+    {
+      "path": "packages/api"
+    },
+    {
+      "path": "./packages/marketplace"
+    },
+    {
+      "path": "./packages/jumia-import"
+    }
+  ]
+}
