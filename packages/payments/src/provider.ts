@@ -48,6 +48,34 @@ export interface PaymentProvider {
   fetchStatus(providerReference: string): Promise<ProviderStatus>;
 }
 
+/**
+ * Initiation d'un paiement chez le prestataire (ex. création d'une demande Wave/Orange Money et redirection
+ * vers sa page de paiement). Séparée de {@link PaymentProvider} : le faux prestataire de développement n'a pas
+ * à l'implémenter, et le cœur n'a pas besoin de connaître les particularités d'un PSP pour encaisser.
+ */
+export interface InitiatePaymentInput {
+  /** Montant en unité mineure (XOF : entier sans décimale). */
+  amount: number;
+  currency: string;
+  /** Référence interne (traçabilité). Le prestataire peut renvoyer sa propre référence à la place. */
+  reference: string;
+  description: string;
+  customer: { name: string; email: string; phone?: string };
+  /** URL de retour de l'acheteur après paiement (succès ou annulation). */
+  returnUrl: string;
+}
+
+export interface InitiatePaymentResult {
+  /** URL vers laquelle rediriger l'acheteur. */
+  paymentUrl: string;
+  /** Référence du prestataire à utiliser pour le rapprochement des notifications (ex. transaction_id). */
+  providerTransactionId: string;
+}
+
+export interface PaymentInitiator {
+  initiatePayment(input: InitiatePaymentInput): Promise<InitiatePaymentResult>;
+}
+
 const EVENT_TYPES: readonly ProviderEventType[] = [
   "payment.succeeded",
   "payment.failed",

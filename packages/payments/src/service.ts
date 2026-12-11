@@ -54,6 +54,8 @@ export interface Payment {
   /** Montant capturé et enregistré au ledger (null tant qu'aucun succès n'a été comptabilisé). */
   capturedAmount: number | null;
   refundedAmount: number;
+  /** URL de paiement du prestataire, si une initiation a eu lieu (Wave/Orange Money). */
+  providerPaymentUrl: string | null;
   expiresAt: number;
   /** Événements arrivés trop tôt (ex. remboursement avant succès), rejoués par séquence. */
   deferred: ProviderEvent[];
@@ -98,6 +100,7 @@ export class PaymentService {
       status: status ?? "PENDING",
       capturedAmount: null,
       refundedAmount: 0,
+      providerPaymentUrl: null,
       expiresAt: input.now + input.ttlMinutes * 60_000,
       deferred: [],
       lastSuccessSequence: null,
@@ -113,6 +116,31 @@ export class PaymentService {
 
   list(): readonly Readonly<Payment>[] {
     return [...this.payments.values()];
+  }
+
+  /** Paiement associé à une commande (un seul par commande dans le modèle actuel). */
+  findByOrderId(orderId: string): Payment | undefined {
+    for (const p of this.payments.values()) if (p.orderId === orderId) return p;
+    return undefined;
+  }
+
+  /**
+   * Rattache la référence réelle du prestataire (ex. `transaction_id` UnitechPay renvoyé à l'initiation)
+   * et l'URL de paiement. La référence provisoire interne est remplacée : les notifications, qui portent la
+   * référence du prestataire, pourront alors être rapprochées.
+   */
+  bindInitiation(paymentId: string, providerReference: string, paymentUrl: string): void {
+    const payment = this.require(paymentId);
+    if (payment.status !== "PENDING" && payment.status !== "INITIATED") {
+      throw new Error(`Paiement ${payment.status} : initiation impossible`);
+    }
+    if (!providerReference) throw new Error("Référence prestataire obligatoire");
+    const owner = this.byReference.get(providerReference);
+    if (owner && owner !== payment.id) throw new Error("Référence prestataire déjà utilisée");
+    this.byReference.delete(payment.providerReference);
+    payment.providerReference = providerReference;
+    payment.providerPaymentUrl = paymentUrl;
+    this.byReference.set(providerReference, payment.id);
   }
 
   anomalies(): readonly Anomaly[] {
@@ -159,17 +187,7 @@ export class PaymentService {
 
     const status = await this.provider.fetchStatus(payment.providerReference);
     if (status.state === "SUCCEEDED") {
-      const key = `poll:${payment.providerReference}:succeeded`;
-      this.processedEvents.add(key);
-      return this.apply({
-        providerEventId: key,
-        type: "payment.succeeded",
-        providerReference: payment.providerReference,
-        amount: status.amount,
-        currency: status.currency,
-        sequence: 0,
-        occurredAt: new Date(now).toISOString(),
-      });
+      return this.applyPolledSuccess(payment, status.amount, status.currency, now);
     }
     if (status.state === "FAILED") return this.fail(payment);
 
@@ -177,6 +195,39 @@ export class PaymentService {
     if (!next) return { status: "IGNORED", reason: "Transition impossible" };
     payment.status = next;
     return { status: "APPLIED", effects: [{ type: "PAYMENT_EXPIRED", orderId: payment.orderId, paymentId: payment.id }] };
+  }
+
+  /**
+   * Vérification active d'un paiement encore en attente (retour de l'acheteur depuis la page du prestataire,
+   * ou filet de sécurité si le webhook se perd). Idempotent. Ne expire rien : l'expiration reste `expireIfDue`.
+   */
+  async syncPending(paymentId: string, now: number = Date.now()): Promise<WebhookOutcome> {
+    const payment = this.require(paymentId);
+    if (payment.status !== "PENDING" && payment.status !== "INITIATED") {
+      return { status: "IGNORED", reason: `Paiement ${payment.status}, rien à synchroniser` };
+    }
+    const status = await this.provider.fetchStatus(payment.providerReference);
+    if (status.state === "SUCCEEDED") {
+      return this.applyPolledSuccess(payment, status.amount, status.currency, now);
+    }
+    if (status.state === "FAILED") return this.fail(payment);
+    return { status: "IGNORED", reason: "Paiement toujours en attente chez le prestataire" };
+  }
+
+  /** Applique un succès obtenu par interrogation active (clé de dédoublonnage stable par paiement). */
+  private applyPolledSuccess(payment: Payment, amount: number, currency: string, now: number): WebhookOutcome {
+    const key = `poll:${payment.providerReference}:succeeded`;
+    if (this.processedEvents.has(key)) return { status: "DUPLICATE" };
+    this.processedEvents.add(key);
+    return this.apply({
+      providerEventId: key,
+      type: "payment.succeeded",
+      providerReference: payment.providerReference,
+      amount,
+      currency,
+      sequence: 0,
+      occurredAt: new Date(now).toISOString(),
+    });
   }
 
   // ───────────────────────────── interne ─────────────────────────────

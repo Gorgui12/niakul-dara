@@ -1,3 +1,12 @@
+export type PaymentProviderKind = "fake" | "unitechpay";
+
+export interface UnitechPayConfig {
+  apiKey: string;
+  baseUrl: string;
+  /** Devise utilisée par l'agrégateur (Sénégal : XOF). */
+  currency: string;
+}
+
 export interface ServerConfig {
   port: number;
   production: boolean;
@@ -10,6 +19,12 @@ export interface ServerConfig {
   devMode: boolean;
   /** Webhook interne pour invalider le cache du storefront (optionnel). */
   revalidate: { url: string; secret: string } | null;
+  /** Prestataire de paiement actif : faux (dev) ou UnitechPay (Wave/Orange Money). */
+  paymentProvider: PaymentProviderKind;
+  /** Config UnitechPay (null si le prestataire factice est actif). */
+  unitechPay: UnitechPayConfig | null;
+  /** URL publique de la boutique, utilisée pour ramener l'acheteur après paiement. */
+  storefrontUrl: string;
 }
 
 /**
@@ -33,10 +48,36 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
   if (new Set(secrets).size !== secrets.length) problems.push("les trois secrets doivent être distincts");
   const devMode = env["DEV_MODE"] === "1";
   if (devMode && env["NODE_ENV"] === "production") problems.push("DEV_MODE=1 interdit en production");
+
+  // Par défaut le prestataire factice (dev) ; la production exige explicitement `unitechpay`.
+  const providerRaw = (env["PAYMENT_PROVIDER"] ?? "fake").trim();
+  const paymentProvider: PaymentProviderKind | null =
+    providerRaw === "fake" || providerRaw === "unitechpay" ? providerRaw : null;
+  if (!paymentProvider) problems.push("PAYMENT_PROVIDER (fake ou unitechpay)");
+  if (env["NODE_ENV"] === "production" && paymentProvider === "fake") {
+    problems.push("PAYMENT_PROVIDER=fake interdit en production (configurez unitechpay)");
+  }
+
+  const storefrontUrl = (env["STOREFRONT_URL"] ?? "http://localhost:5173").trim();
+  if (!/^https?:\/\//.test(storefrontUrl)) problems.push("STOREFRONT_URL (URL http(s))");
+
+  let unitechPay: UnitechPayConfig | null = null;
+  if (paymentProvider === "unitechpay") {
+    const apiKey = need("UNITECHPAY_API_KEY");
+    const baseUrl = (env["UNITECHPAY_BASE_URL"] ?? "https://api.unitech.sn/api.php").trim();
+    if (!/^https?:\/\//.test(baseUrl)) problems.push("UNITECHPAY_BASE_URL (URL http(s))");
+    const currency = (env["PAYMENT_CURRENCY"] ?? "XOF").trim();
+    unitechPay = { apiKey, baseUrl, currency };
+  }
+
   const allowedOrigins = (env["CORS_ORIGINS"] ?? "http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176").split(",").map((x) => x.trim()).filter(Boolean);
   const revalidateUrl = env["REVALIDATE_URL"];
   const revalidateSecret = env["REVALIDATE_SECRET"] ?? "";
   if (revalidateUrl && revalidateSecret.length < 16) problems.push("REVALIDATE_SECRET (au moins 16 caractères si REVALIDATE_URL est défini)");
   if (problems.length > 0) throw new Error(`Configuration invalide : ${problems.join(", ")}`);
-  return { port, production: env["NODE_ENV"] === "production", tokenSecret, pspWebhookSecret, carrierWebhookSecret, allowedOrigins, devMode, revalidate: revalidateUrl ? { url: revalidateUrl, secret: revalidateSecret } : null };
+  return {
+    port, production: env["NODE_ENV"] === "production", tokenSecret, pspWebhookSecret, carrierWebhookSecret,
+    allowedOrigins, devMode, revalidate: revalidateUrl ? { url: revalidateUrl, secret: revalidateSecret } : null,
+    paymentProvider: paymentProvider ?? "fake", unitechPay, storefrontUrl,
+  };
 }

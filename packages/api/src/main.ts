@@ -5,16 +5,20 @@ import { Inventory } from "@nakul/inventory";
 import { Ledger } from "@nakul/ledger";
 import { DEV_PASSWORD, Marketplace, opsRoleOf, seedDev, type Role, type User } from "@nakul/marketplace";
 import { OperationsCenter } from "@nakul/operations";
-import { FakeProvider, PaymentService } from "@nakul/payments";
+import { FakeProvider, PaymentService, UnitechPayProvider } from "@nakul/payments";
 import { SupportCenter, type Viewer } from "@nakul/support";
 import { createApp } from "./app.js";
 import { loadConfig, type ServerConfig } from "./config.js";
 import { syncMission } from "./delivery-bridge.js";
+import { createPaymentInitiation } from "./payment-runtime.js";
 import { RateLimiter } from "./rate-limit.js";
 
 /** Assemble l'application. Séparé de `main` pour que les tests d'API démarrent la même chose que le vrai serveur. */
 export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now(), log?: Parameters<typeof createApp>[0]["log"]) {
-  const provider = new FakeProvider(cfg.pspWebhookSecret);
+  const unitechPay = cfg.paymentProvider === "unitechpay" ? cfg.unitechPay : null;
+  const provider = unitechPay
+    ? new UnitechPayProvider({ apiKey: unitechPay.apiKey, baseUrl: unitechPay.baseUrl, currency: unitechPay.currency })
+    : new FakeProvider(cfg.pspWebhookSecret);
   const payments = new PaymentService(new Ledger(), provider);
   const ops = new OperationsCenter(now);
   const inventory = new Inventory();
@@ -43,7 +47,7 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
     // vendeur ne deviennent reversables qu'après cette fenêtre, sauf litige. Le seuil d'approbation à deux
     // regards suit la même source qu'un éventuel plafond ; `minPayoutMinor` reste une hypothèse locale.
     returnWindowDays: country.returnPolicy.returnRequestWindowDays,
-    sessionTtlMs: 7 * 24 * 3_600_000, providerPrefix: "fake",
+    sessionTtlMs: 7 * 24 * 3_600_000, providerPrefix: cfg.paymentProvider,
     audit: (e) => { ops.audit.append(now(), e.actor, e.action, e.subject, e.detail); },
     onAttention: (c) => { ops.ingest({ source: c.source, sourceId: c.sourceId, kind: c.kind, detail: c.detail, orderId: c.orderId, amountAtStakeMinor: c.amountMinor }); },
   });
@@ -75,6 +79,16 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
       delivery.setAvailability(driver.id, "AVAILABLE");
     }
   }
+  const paymentMethods = cfg.paymentProvider === "unitechpay"
+    ? [
+        { id: "mobile_money_wave", label: "Wave" },
+        { id: "mobile_money_orange", label: "Orange Money" },
+      ]
+    : [];
+  // Initiation réelle (redirection Wave/Orange Money) uniquement si un vrai prestataire est branché.
+  const paymentInitiation = provider instanceof UnitechPayProvider
+    ? createPaymentInitiation({ payments, initiator: provider, storefrontUrl: cfg.storefrontUrl, now, applyEffects: (e) => market.applyEffects(e) })
+    : null;
   const app = createApp({
     payments, paymentProvider: provider, shipments: new ShipmentService(new FakeCarrier(cfg.carrierWebhookSecret)), ops,
     tokenSecret: cfg.tokenSecret, now,
@@ -82,10 +96,11 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
     ...(log ? { log } : {}),
     shop: {
       market, payments, delivery: { service: delivery, sync }, now, allowedOrigins: cfg.allowedOrigins, secureCookies: cfg.production, sessionTtlMs: 7 * 24 * 3_600_000,
+      paymentInitiation,
       support: { center: support, sellerStoreId: (u) => { const r = market.sellerProfile(u); return r.ok ? r.value.store.id : null; } },
-      // Aucun moyen de paiement réel n'est configuré : la liste reste vide tant que PayDunya n'est pas branché.
-      paymentMethods: [],
-      test: cfg.devMode ? { provider, now } : null,
+      // Wave et Orange Money via UnitechPay quand le prestataire réel est actif ; vide en mode factice.
+      paymentMethods,
+      test: cfg.devMode && provider instanceof FakeProvider ? { provider, now } : null,
       limits: { auth: new RateLimiter(10, 0.2, now), checkout: new RateLimiter(10, 0.5, now) },
       applyEffects: (e) => market.applyEffects(e),
       opsSummary: (u) => { const r = opsRoleOf(u.staffRole); if (!r) return null; const q = ops.queue({ id: u.id, role: r }); return { open: q.length, overdue: q.filter((c) => now() > c.dueAt).length }; },
@@ -107,14 +122,11 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
 
 /**
  * Point d'entrée. Échoue vite si la configuration est incomplète.
- * En production, refuse de démarrer tant que les adaptateurs réels (PayDunya, La Poste) ne sont pas branchés :
- * les faux prestataires ne doivent jamais traiter de vrais paiements.
+ * En production, `loadConfig` impose un prestataire de paiement réel (UnitechPay) ; le factice est refusé.
+ * La logistique repose sur l'application livreur interne (l'automatisation La Poste est reportée en v2).
  */
 export async function main(env: Record<string, string | undefined> = process.env) {
   const cfg = loadConfig(env);
-  if (cfg.production) {
-    throw new Error("Production refusée : adaptateurs PayDunya et La Poste non implémentés (voir docs/MISE-EN-PRODUCTION.md)");
-  }
   const built = buildApp(cfg, () => Date.now(), (e) => console.log(JSON.stringify({ t: new Date().toISOString(), ...e })));
   const server = await built.app.listen(cfg.port);
   setInterval(() => { void built.market.sweep(); }, 30_000).unref();

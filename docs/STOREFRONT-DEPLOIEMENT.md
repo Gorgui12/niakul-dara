@@ -51,4 +51,4 @@ Le navigateur appelle `/api/v1/*` sur le domaine de la boutique ; Next le rééc
 
 ## Avant le lancement public
 
-Contrôles SEO/UX ci-dessus validés ; jeu d'essai fictif à retirer ; pages légales à faire rédiger (`docs/NOTE-AVOCAT.md`) puis à passer en indexables ; coordonnées de contact ; images produit (upload + `IMAGE_HOSTS`) ; PayDunya et La Poste réels (`docs/MISE-EN-PRODUCTION.md`).
+Contrôles SEO/UX ci-dessus validés ; jeu d'essai fictif à retirer ; pages légales à faire rédiger (`docs/NOTE-AVOCAT.md`) puis à passer en indexables ; coordonnées de contact ; images produit (upload + `IMAGE_HOSTS`) ; UnitechPay réel (`docs/UNITECHPAY.md`, `docs/MISE-EN-PRODUCTION.md`). La Poste et PayDunya sont reportés en v2.

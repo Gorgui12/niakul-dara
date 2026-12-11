@@ -493,7 +493,7 @@ export class Marketplace {
     return {
       id: o.id, createdAt: o.createdAt, totalMinor: o.totalMinor, currency: o.currency, address: o.address,
       paymentStatus: String(this.paymentStatus(o)),
-      paymentReference: `${this.o.providerPrefix}_${o.id}`,
+      paymentReference: this.paymentOf(o)?.providerReference ?? `${this.o.providerPrefix}_${o.id}`,
       parcels: o.sellerOrderIds.map((id) => {
         const so = this.sellerOrders.get(id)!;
         return { id: so.id, store: this.stores.get(so.storeId)!.name, state: so.state, lines: so.lines, subtotalMinor: so.subtotalMinor, deliveryMinor: so.deliveryMinor, history: so.history.map((h) => ({ state: h.state, at: h.at })) };
@@ -1627,10 +1627,10 @@ export class Marketplace {
       const buyer = this.users.get(o.buyerId);
       return {
         id: o.id, createdAt: o.createdAt, updatedAt: Math.max(o.createdAt, ...parcels.map((so) => this.lastChange(so))), totalMinor: o.totalMinor, currency: o.currency,
-        buyer: pii ? (buyer?.name ?? "—") : null, paymentStatus: String(p?.status ?? "UNKNOWN"), paymentReference: `${this.o.providerPrefix}_${o.id}`,
+        buyer: pii ? (buyer?.name ?? "—") : null, paymentStatus: String(p?.status ?? "UNKNOWN"), paymentReference: p?.providerReference ?? `${this.o.providerPrefix}_${o.id}`,
         stores: [...new Map(parcels.map((so) => [so.storeId, this.stores.get(so.storeId)?.name ?? "—"])).entries()].map(([id, name]) => ({ id, name })),
         parcels: parcels.map((so) => ({ id: so.id, state: so.state, storeId: so.storeId })), problems: this.orderProblems(o, now),
-        _search: [o.id, `${this.o.providerPrefix}_${o.id}`, ...parcels.map((so) => so.id), ...parcels.map((so) => this.stores.get(so.storeId)?.name ?? ""), ...(pii ? [buyer?.email ?? "", buyer?.name ?? ""] : [])].join(" ").toLowerCase(),
+        _search: [o.id, p?.providerReference ?? `${this.o.providerPrefix}_${o.id}`, ...parcels.map((so) => so.id), ...parcels.map((so) => this.stores.get(so.storeId)?.name ?? ""), ...(pii ? [buyer?.email ?? "", buyer?.name ?? ""] : [])].join(" ").toLowerCase(),
       };
     });
     if (needle) rows = rows.filter((r) => r._search.includes(needle));

@@ -200,6 +200,8 @@ export interface Order {
     /** État du paiement chez le prestataire (PENDING, SUCCEEDED, FAILED, EXPIRED…). Seul SUCCEEDED vaut « payé ». */
     paymentStatus: string;
     paymentReference: string;
+    /** URL de redirection vers la page de paiement du prestataire (Wave/Orange Money), si initiée. */
+    paymentUrl?: string;
     parcels: Parcel[];
 }
 export interface Config {

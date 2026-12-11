@@ -1,10 +1,11 @@
 import type { CountryConfig } from "./types.js";
 
 /**
- * Configuration du Sénégal. Décisions du fondateur au 10 oct. 2026 :
- * - prestataire de paiement : PayDunya (intégration non active : pas encore de clés sandbox/contrat) ;
+ * Configuration du Sénégal. Décisions du fondateur :
+ * - prestataire de paiement : UnitechPay (Wave + Orange Money), en remplacement de PayDunya (reporté v2) ;
  * - ÑAKUL DARA détient elle-même les fonds des clients (revue juridique encore EN ATTENTE) ;
- * - transporteur : La Poste Sénégal, suivi entièrement automatisé par API, pas de paiement à la livraison au lancement.
+ * - livraison du dernier kilomètre : application livreur interne `@nakul/delivery` au lancement ;
+ *   l'automatisation La Poste Sénégal est reportée à une version ultérieure.
  * Les autres valeurs (SLA, commission, délais) sont des HYPOTHÈSES à valider.
  */
 export const senegal: CountryConfig = {
@@ -18,15 +19,15 @@ export const senegal: CountryConfig = {
   defaultCommissionBps: 1000,
   fundsHolding: { model: "PLATFORM_HOLDS_FUNDS", legalReview: "PENDING" },
   paymentMethods: [
-    { id: "mobile_money_wave", providerId: "paydunya", enabled: false },
-    { id: "mobile_money_orange", providerId: "paydunya", enabled: false },
-    { id: "card", providerId: "paydunya", enabled: false },
+    { id: "mobile_money_wave", providerId: "unitechpay", enabled: true },
+    { id: "mobile_money_orange", providerId: "unitechpay", enabled: true },
   ],
   carriers: [
     {
       id: "la_poste_sn",
       name: "La Poste Sénégal",
-      enabled: true,
+      // Intégration API reportée : la livraison passe par l'application livreur interne au lancement.
+      enabled: false,
       capabilities: {
         trackingApi: "available",
         // Non précisé par La Poste à ce jour : à confirmer (détermine la preuve de livraison exigée).

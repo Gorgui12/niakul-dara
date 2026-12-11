@@ -225,9 +225,11 @@ describe("journal d'accès", () => {
 
 describe("configuration", () => {
   const ok = { TOKEN_SECRET: "t".repeat(32), PSP_WEBHOOK_SECRET: "p".repeat(16), CARRIER_WEBHOOK_SECRET: "c".repeat(16), PORT: "8080" };
-  it("valide une configuration complète", () => {
-    expect(loadConfig(ok)).toMatchObject({ port: 8080, production: false });
-    expect(loadConfig({ ...ok, NODE_ENV: "production" }).production).toBe(true);
+  it("valide une configuration complète (factice en dev, UnitechPay en production)", () => {
+    expect(loadConfig(ok)).toMatchObject({ port: 8080, production: false, paymentProvider: "fake", unitechPay: null });
+    const prod = loadConfig({ ...ok, NODE_ENV: "production", PAYMENT_PROVIDER: "unitechpay", UNITECHPAY_API_KEY: "u".repeat(16) });
+    expect(prod).toMatchObject({ production: true, paymentProvider: "unitechpay" });
+    expect(prod.unitechPay?.apiKey).toBe("u".repeat(16));
   });
   it("échoue vite sur variable manquante, secret faible, port invalide, secrets identiques, sans révéler les valeurs", () => {
     expect(() => loadConfig({})).toThrow(/TOKEN_SECRET.*PSP_WEBHOOK_SECRET.*CARRIER_WEBHOOK_SECRET/);
@@ -236,8 +238,13 @@ describe("configuration", () => {
     expect(() => loadConfig({ ...ok, PORT: "abc" })).toThrow(/PORT/);
     expect(() => loadConfig({ ...ok, PSP_WEBHOOK_SECRET: "x".repeat(32), TOKEN_SECRET: "x".repeat(32) })).toThrow(/distincts/);
   });
-  it("le démarrage en production est refusé tant que les adaptateurs réels n'existent pas ; en dev il démarre", async () => {
-    await expect(main({ ...ok, NODE_ENV: "production" })).rejects.toThrow(/Production refusée/);
+  it("exige la clé UnitechPay et refuse le prestataire factice en production", () => {
+    expect(() => loadConfig({ ...ok, PAYMENT_PROVIDER: "unitechpay" })).toThrow(/UNITECHPAY_API_KEY/);
+    expect(() => loadConfig({ ...ok, NODE_ENV: "production" })).toThrow(/fake interdit en production/);
+    expect(() => loadConfig({ ...ok, PAYMENT_PROVIDER: "inconnu" })).toThrow(/PAYMENT_PROVIDER/);
+  });
+  it("le démarrage en production exige UnitechPay ; en dev il démarre avec le prestataire factice", async () => {
+    await expect(main({ ...ok, NODE_ENV: "production" })).rejects.toThrow(/fake interdit en production/);
     const server = await main({ ...ok, PORT: "0" });
     await new Promise((r) => server.close(r));
   });

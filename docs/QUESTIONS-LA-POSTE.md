@@ -1,5 +1,8 @@
 # Questions à poser à La Poste Sénégal
 
+> **Reporté en v2.** Au lancement, la livraison du dernier kilomètre passe par l'application livreur interne
+> (`@nakul/delivery`, voir `docs/LOGISTICS.md`). Ce document reste la référence pour l'automatisation La Poste ultérieure.
+
 Objectif : écrire l'adaptateur de transport (`fulfillment`) sans hypothèse. Le suivi doit être **entièrement automatisé par API**.
 
 ## API et accès

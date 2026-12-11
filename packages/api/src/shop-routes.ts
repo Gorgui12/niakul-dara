@@ -6,6 +6,7 @@ import type { SupportCenter } from "@nakul/support";
 import type { ApiResponse, RequestInfo } from "./app.js";
 import { deliveryRoute } from "./delivery-routes.js";
 import { registerParcelForReadyOrder } from "./delivery-bridge.js";
+import type { PaymentInitiation } from "./payment-runtime.js";
 import { supportRoute } from "./support-routes.js";
 import type { RateLimiter } from "./rate-limit.js";
 
@@ -16,6 +17,8 @@ export interface ShopDeps {
   delivery?: { service: DeliveryService; sync: (missionId: string) => void };
   /** Centre de support (aide, réclamations, litiges). Absent : ces routes n'existent pas. */
   support?: { center: SupportCenter; sellerStoreId: (u: User) => string | null };
+  /** Initiation du paiement chez un prestataire réel (Wave/Orange Money). Absent : paiement simulé ou indisponible. */
+  paymentInitiation?: PaymentInitiation | null;
   /** Horloge (preuves de remise). Défaut : `Date.now`. */
   now?: () => number;
   /** Origines front autorisées (CORS + contrôle d'origine des requêtes qui modifient). */
@@ -187,13 +190,36 @@ export async function shopRoute(req: RequestInfo, d: ShopDeps): Promise<ApiRespo
     const a = obj(body["address"]);
     const items = Array.isArray(body["items"]) ? (body["items"] as unknown[]).map((i) => ({ productId: s(obj(i)["productId"]), quantity: obj(i)["quantity"] as number })) : [];
     const r = M.checkout(u, { items, address: { fullName: s(a["fullName"]), phone: s(a["phone"]), city: s(a["city"]), line: s(a["line"]) }, idempotencyKey: s(req.headers["idempotency-key"] ?? body["idempotencyKey"]) });
-    return done(r.ok ? json(r.value.created ? 201 : 200, r.value.order) : fromResult(r));
+    if (!r.ok) return done(fromResult(r));
+    if (!r.value.created) return done(json(200, r.value.order));
+    // Nouvelle commande : on initie le paiement chez le prestataire et on renvoie l'URL de redirection.
+    // Un échec d'initiation ne détruit pas la commande (le paiement reste en attente), l'acheteur peut réessayer.
+    if (d.paymentInitiation) {
+      try {
+        const { paymentUrl } = await d.paymentInitiation.initiate({
+          orderId: r.value.order.id, amount: r.value.order.totalMinor, currency: r.value.order.currency,
+          buyer: { name: u.name, email: u.email, phone: s(a["phone"]) },
+        });
+        return done(json(201, { ...r.value.order, paymentUrl }));
+      } catch {
+        // Ignoré volontairement : la commande existe, aucun argent n'a été déplacé.
+      }
+    }
+    return done(json(201, r.value.order));
   }
   if (route === "GET /api/v1/orders") { const u = need(); return done("status" in u ? u : json(200, (await M.sweep(), M.listOrdersFor(u)))); }
   if ((m = /^\/api\/v1\/orders\/([^/]+)$/.exec(path)) && method === "GET") {
     const u = need(); if ("status" in u) return done(u);
     await M.sweep();
-    return done(fromResult(M.getOrderFor(u, decodeURIComponent(m[1]!))));
+    const orderId = decodeURIComponent(m[1]!);
+    const own = M.getOrderFor(u, orderId);
+    if (!own.ok) return done(fromResult(own));
+    // Retour de la page de paiement ou webhook perdu : on interroge activement le prestataire avant de répondre.
+    if (d.paymentInitiation && (own.value.paymentStatus === "PENDING" || own.value.paymentStatus === "INITIATED")) {
+      try { await d.paymentInitiation.sync(orderId); } catch { /* réseau : on renverra l'état connu */ }
+      return done(fromResult(M.getOrderFor(u, orderId)));
+    }
+    return done(fromResult(own));
   }
   if (route === "POST /api/v1/claims") {
     const u = need(); if ("status" in u) return done(u);

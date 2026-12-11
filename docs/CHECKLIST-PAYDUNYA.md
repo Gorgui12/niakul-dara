@@ -1,5 +1,8 @@
 # Checklist PayDunya : adaptateur de paiement
 
+> **Reporté en v2.** Le prestataire retenu pour le lancement est **UnitechPay** (Wave/Orange Money), voir
+> `docs/UNITECHPAY.md`. Ce document reste la référence pour une intégration PayDunya ultérieure.
+
 État : le service de paiement est testé avec un **faux prestataire**. L'adaptateur réel n'est pas écrit : il manque des
 informations que seule PayDunya peut fournir. Ne rien deviner : c'est de l'argent réel.
 

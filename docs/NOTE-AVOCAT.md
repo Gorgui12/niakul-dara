@@ -6,7 +6,7 @@ juridique. Tout ce qui touche à la réglementation est à **vérifier** par un 
 ## 1. Contexte factuel
 
 - ÑAKUL DARA est une marketplace multi-vendeurs, basée à Dakar, ciblant d'abord le Sénégal puis l'Afrique de l'Ouest.
-- Le client paie en ligne via **PayDunya** (prestataire de paiement). Le paiement à la livraison n'existe pas au lancement.
+- Le client paie en ligne via **UnitechPay** (agrégateur Wave/Orange Money ; PayDunya est une alternative étudiée en v2). Le paiement à la livraison n'existe pas au lancement.
 - **ÑAKUL DARA encaisse et détient les fonds** du client (décision de l'entrepreneur). Les fonds restent en attente
   jusqu'à la livraison confirmée, puis la plateforme prélève sa commission (10 % dans la configuration actuelle,
   modifiable) et crédite le vendeur.
@@ -14,7 +14,7 @@ juridique. Tout ce qui touche à la réglementation est à **vérifier** par un 
   Les retraits sont **manuels** pour l'instant.
 - Les fonds peuvent être gelés en cas de retour, de litige ou d'écart de réconciliation, puis remboursés au client
   ou reversés au vendeur selon la décision.
-- Livraison par **La Poste Sénégal**. Montants en francs CFA (XOF).
+- Livraison par l'**application livreur interne** au lancement ; automatisation **La Poste Sénégal** prévue en v2. Montants en francs CFA (XOF).
 - Le système tient un registre comptable en partie double de ces mouvements (immuable, avec journal d'audit).
 
 ## 2. Questions à trancher
@@ -26,7 +26,7 @@ juridique. Tout ce qui touche à la réglementation est à **vérifier** par un 
 2. Un agrément, une autorisation ou une licence est-il requis avant le lancement ? Quels délais et quel capital minimum ?
 3. Existe-t-il un régime d'exemption pour les places de marché qui encaissent pour le compte de tiers
    (agent de paiement, mandat d'encaissement) ? À quelles conditions ?
-4. Alternative : faire détenir les fonds par un établissement agréé (PayDunya ou une banque partenaire) via un compte
+4. Alternative : faire détenir les fonds par un établissement agréé (UnitechPay, PayDunya ou une banque partenaire) via un compte
    de cantonnement ou un paiement fractionné. Quelles structures contractuelles sont acceptables ?
 
 ### Protection des fonds

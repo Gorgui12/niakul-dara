@@ -52,6 +52,8 @@ export function Checkout() {
     onSuccess: (order) => {
       cart.clear();
       void qc.invalidateQueries({ queryKey: ["orders"] });
+      // Paiement réel (Wave/Orange Money) : on quitte la boutique pour la page du prestataire.
+      if (order.paymentUrl) { window.location.assign(order.paymentUrl); return; }
       router.replace(`/commandes/${order.id}`);
     },
     onError: (e) => track("checkout_error", { code: e instanceof ApiError ? e.code : "NETWORK" }),

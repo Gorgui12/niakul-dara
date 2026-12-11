@@ -4,8 +4,9 @@ Cochez chaque point. Tant qu'un point bloquant est ouvert, le serveur refuse de 
 
 ## Bloquants externes
 - [ ] Revue juridique conclue (`docs/NOTE-AVOCAT.md`), `legalReview` passé à `APPROVED` dans `config-country`.
-- [ ] Adaptateur PayDunya écrit et testé en sandbox (`docs/CHECKLIST-PAYDUNYA.md`).
-- [ ] Adaptateur La Poste écrit et testé (`docs/QUESTIONS-LA-POSTE.md`), politique de preuve de livraison décidée.
+- [ ] Compte UnitechPay activé et clé API de production obtenue (`UNITECHPAY_API_KEY`), voir `docs/UNITECHPAY.md`.
+- [ ] Webhook UnitechPay configuré vers `/webhooks/payments` et signature vérifiée en sandbox puis en production.
+- [ ] *(v2, non bloquant au lancement)* Adaptateur PayDunya (`docs/CHECKLIST-PAYDUNYA.md`) et automatisation La Poste (`docs/QUESTIONS-LA-POSTE.md`) : reportés.
 - [ ] CGV/CGU plateforme et contrat vendeur validés.
 
 ## Bloquants techniques
@@ -31,10 +32,17 @@ Cochez chaque point. Tant qu'un point bloquant est ouvert, le serveur refuse de 
 - [ ] `og:image` par défaut présent sur les pages publiques et `og:image:alt` produit égal au titre réel de l'API.
 - [ ] Jeu d'essai fictif retiré avant indexation publique.
 
+## Configuration d'encaissement
+- `PAYMENT_PROVIDER=unitechpay` (le défaut `fake` est refusé en production).
+- `UNITECHPAY_API_KEY` : clé API, sert aussi de secret de signature des webhooks.
+- `UNITECHPAY_BASE_URL` : `https://api.unitech.sn/api.php` (surchargeable pour un sandbox).
+- `PAYMENT_CURRENCY=XOF` et `STOREFRONT_URL` (URL publique de retour après paiement).
+- Wave et Orange Money sont alors exposés par `/api/v1/config` (`paymentMethods`).
+
 ## Opérations
 - [ ] Équipes support et finance formées, procédure de recouvrement vendeur écrite.
 - [ ] Procédure de retrait vendeur manuel (deux personnes au-dessus du seuil), journal conservé.
-- [ ] Plan d'incident : fuite de clé PayDunya, doublons de remboursement, indisponibilité de La Poste.
+- [ ] Plan d'incident : fuite de clé UnitechPay, doublons de remboursement, indisponibilité du prestataire ou des livreurs.
 - [ ] Déclaration auprès de l'autorité de protection des données si requise.
 
 ## Lancement progressif recommandé

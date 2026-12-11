@@ -60,8 +60,8 @@ Erreurs : `{ "error": { "code", "message" } }`. 401 non connecté · 403 mauvais
 | Fonction | État |
 |---|---|
 | Catalogue, panier validé serveur, commande idempotente, stock sans survente | Implémenté (en mémoire) |
-| Paiement : machine d'états, webhooks signés, dédoublonnage, anomalies | Implémenté ; **prestataire réel absent** (faux prestataire) |
-| Suivi colis | États pilotés par la machine du domaine ; **La Poste non branchée** (avancement simulé en mode test) |
+| Paiement : machine d'états, webhooks signés, dédoublonnage, anomalies | Implémenté ; **UnitechPay** (Wave/Orange Money) branché (`docs/UNITECHPAY.md`) |
+| Suivi colis | États pilotés par la machine du domaine ; **La Poste reportée en v2**, livraison par l'application livreur interne |
 | Logistique dernier kilomètre (`packages/delivery`) | Livreurs, colis, missions, preuve par code, incidents : **implémenté** (en mémoire) ; console admin + application livreur. **Persistance DB non branchée**, **transporteur réel absent** (voir `docs/LOGISTICS.md`) |
 | Finances vendeur | Lues dans le ledger après livraison (commission 10 %) ; **lots de reversement gouvernés** (quatre yeux, transmission ≠ paiement) et écran vendeur de demande |
 | Remboursement refus vendeur | Cas REFUND_DUE ouvert pour un humain ; **préparation** plafonnée aux articles via l'API admin ; **pas de remboursement automatique** (API PSP inconnue) |
@@ -69,10 +69,10 @@ Erreurs : `{ "error": { "code", "message" } }`. 401 non connecté · 403 mauvais
 | Centre de support (`packages/support`) | Dossiers client/vendeur, cycle de vie, priorités, SLA, médiation (décision + quatre yeux + exécution), base d'aide : **implémenté** (en mémoire). **Persistance DB non branchée** ; notifications **in-app** seulement (pas d'e-mail/SMS) ; **pas de stockage fichier** (pièces jointes JSON base64) ; **aucune IA décisionnaire** |
 | Persistance PostgreSQL (`packages/db`) | Migrations testées, **non branchée** à l'API : tout redémarre à vide |
 | Plan de pièce (`packages/spatial`) | Démo autonome ; **non intégré** à la fiche produit (dimensions affichées seulement) |
-| Livraison : frais | Forfait provisoire de 2 000 FCFA par vendeur (à remplacer par le tarif La Poste) |
+| Livraison : frais | Forfait provisoire de 2 000 FCFA par vendeur (grille La Poste en v2) |
 | Upload d'images | Absent : visuels de remplacement (aucune image distante) |
 | Notifications e-mail/SMS | Absentes |
 | Admin : second approbateur | Un seul admin de test ; la double validation Ops exige deux comptes admin |
 
 ## Prérequis externes restants
-Clés et API PayDunya (paiement, remboursement) · spécification La Poste (suivi, preuve de livraison) · avis d'avocat sur la détention des fonds · hébergement, PostgreSQL, e-mail/SMS. Voir `docs/MISE-EN-PRODUCTION.md`.
+Clé API UnitechPay et compte marchand (`docs/UNITECHPAY.md`) · avis d'avocat sur la détention des fonds · hébergement, PostgreSQL, e-mail/SMS. La Poste et PayDunya sont reportés en v2. Voir `docs/MISE-EN-PRODUCTION.md`.

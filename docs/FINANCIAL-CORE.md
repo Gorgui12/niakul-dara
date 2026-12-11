@@ -4,10 +4,9 @@ Document de référence du chantier financier (grand livre, commissions, règlem
 remboursements, rapprochement, multi-devises). Il décrit ce qui existait, ce qui a été ajouté,
 et surtout ce qui **n'est pas** encore branché.
 
-> Principe directeur : **rien n'est simulé**. Tant qu'un prestataire réel (PayDunya) n'est pas
-> contractuellement branché, la plateforme ne prétend encaisser, rembourser ou verser quoi que ce
-> soit. Les objets financiers sont des objets de gouvernance et de comptabilité, pas des mouvements
-> d'argent réels.
+> Principe directeur : **rien n'est simulé**. Le prestataire d'encaissement est **UnitechPay** (Wave/Orange Money,
+> voir `docs/UNITECHPAY.md`) ; PayDunya est reporté en v2. Remboursements et versements réels restent soumis à la
+> revue juridique et à la confirmation des API correspondantes.
 
 ## 1. Architecture découverte (avant ce chantier)
 
@@ -137,7 +136,8 @@ basis_minor`, `settlement_items.item_id` unique (pas de double reversement), lot
 
 ## 4. Ce qui n'est PAS fait (et ne doit pas être présenté comme fait)
 
-- **Aucun prestataire réel** (PayDunya) : pas d'encaissement, de remboursement ni de versement réel.
+- **Encaissement réel branché (UnitechPay)** ; **remboursement et versement réels non branchés** : les API de
+  remboursement/versement ne sont pas encore intégrées et la revue juridique est en attente.
 - **Pas de conversion de devises** : convertir exigerait un taux, une date et une règle d'arrondi —
   volontairement absent. Ne jamais agréger deux devises.
 - **Interface de rapprochement** : le moteur, l'API et l'écran admin existent (import de relevé
@@ -166,5 +166,5 @@ pnpm e2e                # end-to-end (Playwright)
 2. Import de relevé prestataire normalisé (CSV/ISO 20022) en complément du JSON.
 3. Grille tarifaire de livraison : déplacer `deliveryFeeMinor` dans `config-country` et statuer sur
    le sort des frais de livraison en cas de remboursement.
-4. À l'arrivée de PayDunya : implémenter `Provider`, brancher les webhooks, puis activer la
-   transmission des lots — avec rapprochement avant tout premier versement.
+4. UnitechPay : activer les remboursements/versements via ses API (aujourd'hui seul l'encaissement est branché),
+   avec rapprochement avant tout premier versement. PayDunya, alternative prévue en v2.

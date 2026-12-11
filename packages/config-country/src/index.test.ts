@@ -8,9 +8,9 @@ describe("config-country", () => {
     expect(sn.timezone).toBe("Africa/Dakar");
   });
 
-  it("La Poste Sénégal : suivi par API disponible, pas de paiement à la livraison, preuve de livraison à confirmer", () => {
+  it("La Poste Sénégal : intégration API reportée, capacités renseignées pour la v2", () => {
     const poste = getCountryConfig("SN").carriers.find((c) => c.id === "la_poste_sn");
-    expect(poste?.enabled).toBe(true);
+    expect(poste?.enabled).toBe(false);
     expect(poste?.capabilities).toMatchObject({
       trackingApi: "available",
       cashOnDelivery: "unavailable",
@@ -18,10 +18,10 @@ describe("config-country", () => {
     });
   });
 
-  it("PayDunya est le prestataire déclaré mais aucun moyen de paiement n'est actif tant que l'intégration n'existe pas", () => {
+  it("UnitechPay est le prestataire actif pour Wave et Orange Money", () => {
     const methods = getCountryConfig("SN").paymentMethods;
-    expect(methods.every((m) => m.providerId === "paydunya")).toBe(true);
-    expect(methods.filter((m) => m.enabled)).toHaveLength(0);
+    expect(methods.every((m) => m.providerId === "unitechpay")).toBe(true);
+    expect(methods.filter((m) => m.enabled).map((m) => m.id)).toEqual(["mobile_money_wave", "mobile_money_orange"]);
   });
 
   it("la plateforme détient les fonds, revue juridique encore en attente", () => {

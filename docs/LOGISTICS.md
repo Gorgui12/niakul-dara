@@ -73,12 +73,12 @@ Mobile-first. Connexion avec un **compte existant** (rôle BUYER) relié à un l
 | Fonction | Ce qu'il faut côté plateforme |
 |---|---|
 | Persistance PostgreSQL | brancher `packages/db` à l'API (les services sont encore en mémoire) |
-| Transporteur réel (La Poste) | adaptateur API, étiquettes, statuts réels (voir `docs/QUESTIONS-LA-POSTE.md`) |
+| Transporteur externe (La Poste, v2) | adaptateur API, étiquettes, statuts réels (voir `docs/QUESTIONS-LA-POSTE.md`) |
 | Géolocalisation temps réel | émission de position par le téléphone + consentement + stockage |
 | Preuve photo | stockage média, signature/upload sécurisé, contrôle qualité |
 | Reprise après échec terminal | réouverture d'une mission `FAILED` (aujourd'hui : nouvelle mission) |
 | Notifications destinataire | canal e-mail/SMS/push (transmission du code de remise) |
-| Zones et tarifs de livraison | découpage géographique, grille tarifaire La Poste |
+| Zones et tarifs de livraison | découpage géographique, grille tarifaire (La Poste en v2) |
 | Planification / tournées | optimisation de tournée (aucune IA décisionnaire) |
 
 ## 10. Tests (exécutés)

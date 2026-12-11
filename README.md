@@ -6,21 +6,22 @@ Marketplace généraliste multi-vendeurs pensée pour le Sénégal (téléphones
 ## État du projet
 
 Logique métier de référence **en mémoire**, testée , avec le schéma PostgreSQL qui impose les mêmes
-invariants. **Ce n'est pas encore déployable en production** : les adaptateurs réels PayDunya et La Poste sont à
-écrire, la revue juridique est en attente et les services ne sont pas encore branchés sur la base.
+invariants. L'encaissement réel passe par **UnitechPay** (Wave + Orange Money) ; la livraison du dernier
+kilomètre par l'**application livreur interne**. L'automatisation La Poste et PayDunya sont reportées en v2 ; la
+revue juridique est en attente et les services ne sont pas encore branchés sur la base.
 Voir `docs/MISE-EN-PRODUCTION.md`.
 
 ## Packages
 
 | Package | Rôle |
 |---|---|
-| `config-country` | Configuration Sénégal : XOF, fuseau, commission, délais, capacités La Poste, retraits |
+| `config-country` | Configuration Sénégal : XOF, fuseau, commission, délais, moyens de paiement UnitechPay, retraits |
 | `domain` | Machine à états de la sous-commande vendeur, acteurs et preuves exigées |
 | `ledger` | Comptabilité en partie double : immuable, idempotente, soldes dérivés (ventilés par devise) |
 | `finance` | Noyau financier : devises/précision, commissions versionnées, lots de reversement, remboursements plafonnés, rapprochement |
 | `catalog` / `inventory` | Modèle dimensionné (mm) pour le module spécialisé de placement dans une pièce ; stock sans survente |
 | `spatial` | Géométrie de pièce, compatibilité dimensionnelle déterministe, budget indicatif |
-| `payments` | Webhooks prestataire : signature, dédoublonnage, désordre, anomalies, réconciliation |
+| `payments` | Prestataires : adaptateur UnitechPay (Wave/Orange Money), webhooks signés, dédoublonnage, anomalies, réconciliation |
 | `fulfillment` | Suivi transporteur, code de livraison (haché), 2 tentatives puis retour vendeur |
 | `delivery` | Logistique du dernier kilomètre : livreurs, colis, missions, preuve par code, incidents |
 | `aftersales` | Retours, remboursements (réserve), litiges, verrou de reversement |
@@ -73,8 +74,9 @@ marketplace. Rien des routes `/dev/*` n'existe hors mode test (404 sinon). Tout 
 données.
 
 La boutique (Next.js, `API_URL`) et les apps vendeur/admin/livreur (`VITE_API_URL`) proxifient `/api` et `/dev` vers l'API (voir `apps/*/.env.example`) : le cookie de session
-reste « first-party ». Variables de l'API : `.env.example` à la racine. En `NODE_ENV=production` le serveur **refuse de
-démarrer** tant que PayDunya et La Poste ne sont pas branchés.
+reste « first-party ». Variables de l'API : `.env.example` à la racine. En `NODE_ENV=production` le serveur
+**refuse le prestataire factice** : il faut `PAYMENT_PROVIDER=unitechpay` et `UNITECHPAY_API_KEY` (voir
+`docs/UNITECHPAY.md`).
 
 ### Vérifier
 
@@ -96,18 +98,19 @@ Contrat HTTP, audit des fonctionnalités et limites : `docs/API.md`. Espace vend
 
 ## Décisions confirmées
 
-- Logistique : **La Poste Sénégal**, suivi entièrement automatisé par API.
+- Logistique : **application livreur interne** (`@nakul/delivery`) au lancement ; automatisation **La Poste Sénégal reportée en v2**.
 - Paiement à la livraison : **non disponible au lancement**.
-- Prestataire de paiement : **PayDunya**. **ÑAKUL DARA détient les fonds** (point juridique ouvert : `docs/NOTE-AVOCAT.md`).
-- Reversements vendeurs : demandes gouvernées (lots, quatre yeux) ; la **transmission n'est pas un paiement** et aucun prestataire réel n'est branché tant que la revue juridique n'est pas conclue.
+- Prestataire de paiement : **UnitechPay** (Wave + Orange Money). **PayDunya reporté en v2**. **ÑAKUL DARA détient les fonds** (point juridique ouvert : `docs/NOTE-AVOCAT.md`).
+- Reversements vendeurs : demandes gouvernées (lots, quatre yeux) ; la **transmission n'est pas un paiement** et la revue juridique n'est pas conclue.
 
 ## Documents
 
 - `docs/SEO.md` : architecture SEO, limites, mesures, Search Console
 - `docs/STOREFRONT-DEPLOIEMENT.md` : variables, déploiement, bascule
 - `docs/NOTE-AVOCAT.md` : questions à soumettre à un juriste
-- `docs/QUESTIONS-LA-POSTE.md` : informations à obtenir de La Poste
-- `docs/CHECKLIST-PAYDUNYA.md` : ce qu'il faut pour écrire l'adaptateur de paiement
+- `docs/UNITECHPAY.md` : intégration Wave/Orange Money (initiation, webhook, signatures, limites)
+- `docs/QUESTIONS-LA-POSTE.md` : informations à obtenir de La Poste (v2)
+- `docs/CHECKLIST-PAYDUNYA.md` : préparation de PayDunya (v2)
 - `docs/MISE-EN-PRODUCTION.md` : ce qui reste avant d'accepter un vrai paiement
 - `docs/LOGISTICS.md` : logistique du dernier kilomètre (livreurs, colis, missions, pont, contrats, manques)
 - `docs/FINANCIAL-CORE.md` : noyau financier (devises, commissions versionnées, lots de reversement, remboursements, rapprochement, décisions et limites)
