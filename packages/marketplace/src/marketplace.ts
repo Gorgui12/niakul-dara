@@ -19,7 +19,7 @@ import {
 } from "@nakul/finance";
 import { PayoutGate, RefundRegistry, holdForReconciliation, releaseFunds, reserveRefund } from "@nakul/aftersales";
 import type { Inventory } from "@nakul/inventory";
-import type { PaymentService, Effect } from "@nakul/payments";
+import type { PaymentService, Effect, InitiateInput, Payment, PaymentPort, WebhookOutcome } from "@nakul/payments";
 import { can, permissionsOf, STAFF_ROLES, STAFF_ROLE_LABELS, type Permission, type StaffRole } from "./permissions.js";
 export * from "./permissions.js";
 import { DEFAULT_TAXONOMY, formatAttribute, norm, validateAttributes, type AttributeDef, type AttributeMap, type Capability, type CategoryDef } from "./taxonomy.js";
@@ -89,10 +89,45 @@ export type RefundPreparation =
   | { kind: "NOT_NEEDED"; amountMinor: number; refundableMinor: number; providerRefundOutstanding: true }
   | { kind: "RESERVED"; transactionId: string; sellerPartMinor: number; commissionPartMinor: number; replayed: boolean; amountMinor: number; refundableMinor: number; providerRefundOutstanding: true };
 
+/** Forme persistable d'une commande (identique à `OrderRecord` de `@nakul/db`). */
+export interface PersistedOrder {
+  id: string; buyerId: string; address: Address; totalMinor: number; currency: string; paymentId: string;
+  sellerOrderIds: string[]; createdAt: number;
+}
+/** Forme persistable d'une sous-commande vendeur (identique à `SellerOrderRecord` de `@nakul/db`). */
+export interface PersistedSellerOrder {
+  id: string; orderId: string; storeId: string; state: string; lines: OrderLine[];
+  subtotalMinor: number; deliveryMinor: number; reservationIds: string[]; settled: boolean;
+  history: Array<{ state: string; at: number; actor: string; note?: string }>;
+}
+/** Graphe complet des commandes persistées (pour hydrater le cache de lecture au démarrage). */
+export interface PersistedOrderGraph {
+  orders: PersistedOrder[];
+  sellerOrders: PersistedSellerOrder[];
+}
+/** Port de persistance des commandes (implémenté par `PgOrderRepository`). */
+export interface OrderStorePort {
+  saveOrderGraph(order: PersistedOrder, sellerOrders: readonly PersistedSellerOrder[]): Promise<void>;
+  loadAll(): Promise<PersistedOrderGraph>;
+}
+
+/** Brouillon de commande préparé (stock réservé) avant l'initiation du paiement. */
+interface CheckoutDraft {
+  order: Order;
+  sellerOrders: SellerOrder[];
+  idemKey: string;
+  payment: InitiateInput;
+}
+
 export interface MarketplaceOptions {
   now: () => number;
   inventory: Inventory;
   payments: PaymentService;
+  /** Port asynchrone de paiements (PostgreSQL). S'il est fourni, les mutations d'argent passent par lui et
+   *  `payments` sert de cache de lecture hydraté depuis la source durable. */
+  finance?: PaymentPort;
+  /** Persistance durable des commandes. Si fourni, chaque écriture de commande est répliquée (PG = vérité). */
+  orders?: OrderStorePort;
   commissionBps: number;
   /** Règle de commission versionnée (par défaut : dérivée de `commissionBps`). Un changement de politique
    *  s'exprime par une nouvelle règle, jamais par une réécriture du passé. */
@@ -434,6 +469,52 @@ export class Marketplace {
 
   // ───────────── commande ─────────────
   checkout(buyer: User, input: { items: Array<{ productId: string; quantity: number }>; address: Address; idempotencyKey: string }): Result<{ order: OrderView; created: boolean }> {
+    const prep = this.beginCheckout(buyer, input);
+    if (!prep.ok) return prep;
+    if ("existing" in prep.value) return ok({ order: this.orderView(prep.value.existing), created: false });
+    try {
+      this.o.payments.initiate(prep.value.payment);
+    } catch (e) {
+      this.abortCheckout(prep.value);
+      throw e;
+    }
+    this.finishCheckout(prep.value);
+    return ok({ order: this.orderView(prep.value.order), created: true });
+  }
+
+  /**
+   * Checkout durable : initie le paiement via le port (PostgreSQL) et enregistre la commande dans
+   * la même foulée. `payments` (mémoire) ne sert plus que de cache de lecture, hydraté après écriture.
+   */
+  async checkoutWithPort(buyer: User, input: { items: Array<{ productId: string; quantity: number }>; address: Address; idempotencyKey: string }): Promise<Result<{ order: OrderView; created: boolean }>> {
+    const finance = this.o.finance;
+    if (!finance) throw new Error("checkoutWithPort requiert l'option finance (PaymentPort)");
+    const prep = this.beginCheckout(buyer, input);
+    if (!prep.ok) return prep;
+    if ("existing" in prep.value) return ok({ order: this.orderView(prep.value.existing), created: false });
+    const draft = prep.value;
+    try {
+      await finance.initiate(draft.payment);
+    } catch (e) {
+      this.abortCheckout(draft);
+      throw e;
+    }
+    if (this.o.orders) {
+      try {
+        const g = this.toPersisted(draft.order, draft.sellerOrders);
+        await this.o.orders.saveOrderGraph(g.order, g.sellerOrders);
+      } catch (e) {
+        this.abortCheckout(draft);
+        throw e;
+      }
+    }
+    this.finishCheckout(draft);
+    await this.refreshPayment(draft.payment.paymentId);
+    return ok({ order: this.orderView(draft.order), created: true });
+  }
+
+  /** Valide, réserve le stock et construit la commande ; l'initiation du paiement reste à la charge de l'appelant. */
+  private beginCheckout(buyer: User, input: { items: Array<{ productId: string; quantity: number }>; address: Address; idempotencyKey: string }): Result<{ existing: Order } | CheckoutDraft> {
     if (buyer.role !== "BUYER") return fail("FORBIDDEN", "Réservé aux acheteurs");
     const key = (input.idempotencyKey ?? "").trim();
     if (key.length < 8 || key.length > 100) return fail("INVALID_INPUT", "Clé d'idempotence obligatoire (8 à 100 caractères)");
@@ -442,7 +523,7 @@ export class Marketplace {
       return fail("INVALID_INPUT", "Adresse de livraison incomplète");
     const idemKey = `${buyer.id}:${key}`;
     const prior = this.idem.get(idemKey);
-    if (prior) return ok({ order: this.orderView(this.orders.get(prior)!), created: false });
+    if (prior) return ok({ existing: this.orders.get(prior)! });
 
     const q = this.quote(input.items);
     if (!q.ok) return q;
@@ -464,11 +545,8 @@ export class Marketplace {
     }
     const now = this.o.now();
     const paymentId = `pay_${orderId}`;
-    this.o.payments.initiate({
-      paymentId, orderId, amount: q.value.totalMinor, currency: this.o.currency,
-      providerReference: `${this.o.providerPrefix}_${orderId}`, now, ttlMinutes: this.o.paymentTtlMinutes,
-    });
     const order: Order = { id: orderId, buyerId: buyer.id, address: { ...a }, totalMinor: q.value.totalMinor, currency: this.o.currency, paymentId, createdAt: now, sellerOrderIds: [] };
+    const sellerOrders: SellerOrder[] = [];
     for (const [storeId, lines] of byStore) {
       const so: SellerOrder = {
         id: this.id("so"), orderId, storeId,
@@ -478,13 +556,126 @@ export class Marketplace {
         reservationIds: lines.map((l) => `res:${orderId}:${l.id}`), settled: false,
         history: [{ state: "CREATED", at: now, actor: "SYSTEM" }],
       };
-      this.sellerOrders.set(so.id, so);
+      sellerOrders.push(so);
       order.sellerOrderIds.push(so.id);
     }
-    this.orders.set(orderId, order);
-    this.idem.set(idemKey, orderId);
+    return ok({
+      order, sellerOrders, idemKey,
+      payment: { paymentId, orderId, amount: q.value.totalMinor, currency: this.o.currency, providerReference: `${this.o.providerPrefix}_${orderId}`, now, ttlMinutes: this.o.paymentTtlMinutes },
+    });
+  }
+
+  private finishCheckout(draft: CheckoutDraft): void {
+    for (const so of draft.sellerOrders) this.sellerOrders.set(so.id, so);
+    this.orders.set(draft.order.id, draft.order);
+    this.idem.set(draft.idemKey, draft.order.id);
     this.o.onCatalogChange?.(["catalog"]); // le stock disponible a changé
-    return ok({ order: this.orderView(order), created: true });
+  }
+
+  /** Annule une préparation dont l'initiation/la persistance a échoué : libère le stock réservé. */
+  private abortCheckout(draft: CheckoutDraft): void {
+    for (const rid of new Set(draft.sellerOrders.flatMap((so) => so.reservationIds))) this.o.inventory.release(rid);
+  }
+
+  /** Instantané persistable d'une commande (pour la persistance et l'hydratation). */
+  snapshotOrder(orderId: string): { order: PersistedOrder; sellerOrders: PersistedSellerOrder[] } | null {
+    const order = this.orders.get(orderId);
+    if (!order) return null;
+    return this.toPersisted(order, order.sellerOrderIds.map((id) => this.sellerOrders.get(id)!));
+  }
+
+  private toPersisted(order: Order, sellerOrders: readonly SellerOrder[]): { order: PersistedOrder; sellerOrders: PersistedSellerOrder[] } {
+    return {
+      order: { id: order.id, buyerId: order.buyerId, address: { ...order.address }, totalMinor: order.totalMinor, currency: order.currency, paymentId: order.paymentId, sellerOrderIds: [...order.sellerOrderIds], createdAt: order.createdAt },
+      sellerOrders: sellerOrders.map((so) => ({
+        id: so.id, orderId: so.orderId, storeId: so.storeId, state: so.state, lines: so.lines.map((l) => ({ ...l })),
+        subtotalMinor: so.subtotalMinor, deliveryMinor: so.deliveryMinor, reservationIds: [...so.reservationIds], settled: so.settled,
+        history: so.history.map((h) => ({ ...h })),
+      })),
+    };
+  }
+
+  /** Met à jour le cache mémoire d'un paiement depuis la source durable. */
+  async refreshPayment(paymentId: string): Promise<Payment | undefined> {
+    if (!this.o.finance) return this.o.payments.get(paymentId);
+    const payment = await this.o.finance.get(paymentId);
+    if (payment) this.o.payments.restore(payment);
+    return payment;
+  }
+
+  /**
+   * Rejoue les transactions du ledger durable dans le ledger mémoire (cache de lecture).
+   * Idempotent par clé ; les contre-passations (non représentables par `post`) sont ignorées ici
+   * et restent lisibles via le port durable. Suffisant pour les vues synchrones de la verticale.
+   */
+  private async ensureLedgerHydrated(): Promise<void> {
+    if (!this.o.finance) return;
+    for (const t of await this.o.finance.ledger.list()) {
+      if (t.reversesTransactionId) continue;
+      this.o.payments.ledger.post({
+        idempotencyKey: t.idempotencyKey,
+        currency: t.currency,
+        description: t.description,
+        postings: t.postings,
+        ...(t.reference !== undefined ? { reference: t.reference } : {}),
+      });
+    }
+  }
+
+  /**
+   * Hydrate le cache de lecture depuis la source durable : paiements, ledger et graphe des commandes.
+   * À appeler une fois au démarrage quand `finance`/`orders` sont configurés. Idempotent.
+   */
+  async hydrate(): Promise<void> {
+    if (this.o.finance) {
+      for (const p of await this.o.finance.list()) this.o.payments.restore(p);
+      await this.ensureLedgerHydrated();
+    }
+    if (this.o.orders) {
+      const graph = await this.o.orders.loadAll();
+      for (const o of graph.orders) {
+        this.orders.set(o.id, {
+          id: o.id, buyerId: o.buyerId, address: { ...o.address }, totalMinor: o.totalMinor,
+          currency: o.currency, paymentId: o.paymentId, createdAt: o.createdAt, sellerOrderIds: [...o.sellerOrderIds],
+        });
+      }
+      for (const so of graph.sellerOrders) {
+        this.sellerOrders.set(so.id, {
+          id: so.id, orderId: so.orderId, storeId: so.storeId, state: so.state as SellerOrderState,
+          lines: so.lines.map((l) => ({ ...l })), subtotalMinor: so.subtotalMinor, deliveryMinor: so.deliveryMinor,
+          reservationIds: [...so.reservationIds], settled: so.settled,
+          history: so.history.map((h) => ({ state: h.state as SellerOrderState, at: h.at, actor: h.actor, ...(h.note !== undefined ? { note: h.note } : {}) })),
+        });
+      }
+    }
+  }
+
+  private async persistOrder(orderId: string): Promise<void> {
+    if (!this.o.orders) return;
+    const g = this.snapshotOrder(orderId);
+    if (g) await this.o.orders.saveOrderGraph(g.order, g.sellerOrders);
+  }
+
+  /**
+   * Point d'entrée des webhooks : passe par le port durable s'il est configuré, applique les effets aux
+   * commandes, puis rafraîchit le cache de paiement et persiste les commandes touchées.
+   */
+  async handlePaymentWebhook(rawBody: string, signature: string | undefined): Promise<WebhookOutcome> {
+    const outcome = this.o.finance
+      ? await this.o.finance.handleWebhook(rawBody, signature)
+      : this.o.payments.handleWebhook(rawBody, signature);
+    if (outcome.status !== "APPLIED") return outcome;
+    await this.ensureLedgerHydrated();
+    await this.syncEffects(outcome.effects);
+    return outcome;
+  }
+
+  /** Applique des effets puis, en mode durable, rafraîchit le cache de paiement et persiste les commandes. */
+  async syncEffects(effects: readonly Effect[]): Promise<void> {
+    this.applyEffects(effects);
+    if (!this.o.finance) return;
+    for (const paymentId of new Set(effects.map((e) => e.paymentId))) await this.refreshPayment(paymentId);
+    for (const orderId of new Set(effects.map((e) => e.orderId))) await this.persistOrder(orderId);
   }
 
   private paymentStatus(o: Order) { return this.o.payments.get(o.paymentId)?.status ?? "UNKNOWN"; }
@@ -496,7 +687,7 @@ export class Marketplace {
       paymentReference: this.paymentOf(o)?.providerReference ?? `${this.o.providerPrefix}_${o.id}`,
       parcels: o.sellerOrderIds.map((id) => {
         const so = this.sellerOrders.get(id)!;
-        return { id: so.id, store: this.stores.get(so.storeId)!.name, state: so.state, lines: so.lines, subtotalMinor: so.subtotalMinor, deliveryMinor: so.deliveryMinor, history: so.history.map((h) => ({ state: h.state, at: h.at })) };
+        return { id: so.id, store: this.stores.get(so.storeId)?.name ?? so.storeId, state: so.state, lines: so.lines, subtotalMinor: so.subtotalMinor, deliveryMinor: so.deliveryMinor, history: so.history.map((h) => ({ state: h.state, at: h.at })) };
       }),
     };
   }
@@ -559,12 +750,19 @@ export class Marketplace {
   /** Expire les paiements échus (après interrogation du prestataire) et libère les fonds arrivés à échéance. À appeler périodiquement. */
   async sweep(): Promise<number> {
     let n = 0;
+    const source = this.o.finance ?? this.o.payments;
     for (const o of this.orders.values()) {
       if (this.paymentStatus(o) !== "PENDING") continue;
-      const out = await this.o.payments.expireIfDue(o.paymentId, this.o.now());
-      if (out.status === "APPLIED") { this.applyEffects(out.effects); n++; }
+      const out = await source.expireIfDue(o.paymentId, this.o.now());
+      if (out.status === "APPLIED") {
+        this.applyEffects(out.effects);
+        if (this.o.finance) { await this.refreshPayment(o.paymentId); await this.persistOrder(o.id); }
+        n++;
+      }
     }
-    n += this.releaseMaturedFunds();
+    // La libération des fonds matures (payout gate) reste en mémoire tant qu'elle n'est pas branchée sur le
+    // port durable : en mode PostgreSQL on l'omet pour ne pas créer d'écritures absentes de la source de vérité.
+    if (!this.o.finance) n += this.releaseMaturedFunds();
     return n;
   }
 
@@ -1169,7 +1367,7 @@ export class Marketplace {
 
   // ───────────── livraison simulée (MODE TEST uniquement, câblé par l'API) ─────────────
   /** Fait avancer un colis d'une étape comme le ferait le transporteur. Réservé au mode test : La Poste n'est pas branchée. */
-  simulateCarrierStep(sellerOrderId: string): Result<unknown> {
+  async simulateCarrierStep(sellerOrderId: string): Promise<Result<unknown>> {
     const so = this.sellerOrders.get(sellerOrderId);
     if (!so) return fail("NOT_FOUND", "Commande introuvable");
     const steps: Record<string, [SellerOrderEvent, "SYSTEM" | "CARRIER", Parameters<typeof transition>[0]["proofs"]]> = {
@@ -1191,7 +1389,7 @@ export class Marketplace {
         if (line && prod) this.logStock(prod, "SALE", -line.quantity, `Colis ${so.id} collecté`);
       });
     }
-    if (so.state === "DELIVERED") this.settle(so);
+    if (so.state === "DELIVERED") await this.settle(so);
     return ok(this.sellerOrderView(so));
   }
 
@@ -1207,7 +1405,7 @@ export class Marketplace {
    * Aucune transition inventée : la table du domaine décide. Les effets de bord (stock, règlement) sont appliqués
    * exactement comme pour la simulation transporteur.
    */
-  carrierApply(sellerOrderId: string, event: SellerOrderEvent, actor: "CARRIER" | "SYSTEM", proofs: readonly Proof[]): Result<{ id: string; state: SellerOrderState }> {
+  async carrierApply(sellerOrderId: string, event: SellerOrderEvent, actor: "CARRIER" | "SYSTEM", proofs: readonly Proof[]): Promise<Result<{ id: string; state: SellerOrderState }>> {
     const so = this.sellerOrders.get(sellerOrderId);
     if (!so) return fail("NOT_FOUND", "Colis introuvable");
     const r = this.move(so, event, actor, [...proofs]);
@@ -1220,11 +1418,16 @@ export class Marketplace {
         if (line && prod) this.logStock(prod, "SALE", -line.quantity, `Colis ${so.id} collecté`);
       });
     }
-    if (so.state === "DELIVERED") this.settle(so);
+    if (so.state === "DELIVERED") await this.settle(so);
     return ok({ id: so.id, state: so.state });
   }
 
-  private settle(so: SellerOrder) {
+  /**
+   * Répartit les fonds d'un colis livré (attente client → vendeur + commission + livraison).
+   * Écrit d'abord dans la source durable (PG) puis réplique dans le ledger mémoire (cache de lecture),
+   * afin que les vues (gains, transactions) restent synchrones sans jamais faire du mémoire la vérité.
+   */
+  private async settle(so: SellerOrder): Promise<void> {
     if (so.settled) return;
     const commission = computeCommission(so.subtotalMinor, this.commissionRule, this.o.now()).commissionMinor;
     const postings = [
@@ -1233,8 +1436,16 @@ export class Marketplace {
       { account: "DELIVERY_REVENUE" as const, side: "CREDIT" as const, amount: so.deliveryMinor },
       ...(commission > 0 ? [{ account: "PLATFORM_COMMISSION" as const, side: "CREDIT" as const, amount: commission }] : []),
     ];
-    this.o.payments.ledger.post({ idempotencyKey: `settle:${so.id}`, currency: this.o.currency, description: `Règlement ${so.id}`, reference: so.orderId, postings });
+    const input = { idempotencyKey: `settle:${so.id}`, currency: this.o.currency, description: `Règlement ${so.id}`, reference: so.orderId, postings };
+    if (this.o.finance) {
+      await this.ensureLedgerHydrated();
+      await this.o.finance.ledger.post(input);
+      this.o.payments.ledger.post(input);
+    } else {
+      this.o.payments.ledger.post(input);
+    }
     so.settled = true;
+    await this.persistOrder(so.orderId);
   }
 
   // ───────────── réclamations ─────────────
@@ -1795,8 +2006,10 @@ export class Marketplace {
   }
 
   /** Outil de test : avance un colis via le transporteur simulé. Réservé à la gestion des accès (super administrateur). */
-  adminAdvance(user: User, sellerOrderId: string) {
-    return this.need(user, "access.manage") ?? this.simulateCarrierStep(sellerOrderId);
+  async adminAdvance(user: User, sellerOrderId: string) {
+    const d = this.need(user, "access.manage");
+    if (d) return d;
+    return this.simulateCarrierStep(sellerOrderId);
   }
 
   // ───────────── finances : reversements vendeurs, remboursements, rapprochement ─────────────

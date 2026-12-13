@@ -2,5 +2,13 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "outDir": "dist", "rootDir": "src" },
   "include": ["src"],
-  "references": [{ "path": "../ledger" }, { "path": "../operations" }]
+  "references": [
+    { "path": "../ledger" },
+    { "path": "../operations" },
+    { "path": "../payments" },
+    { "path": "../fulfillment" },
+    { "path": "../aftersales" },
+    { "path": "../inventory" },
+    { "path": "../marketplace" }
+  ]
 }

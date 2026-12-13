@@ -1,11 +1,12 @@
 import { getCountryConfig } from "@nakul/config-country";
+import { openPostgresCore } from "@nakul/db";
 import { DeliveryService } from "@nakul/delivery";
 import { FakeCarrier, ShipmentService } from "@nakul/fulfillment";
 import { Inventory } from "@nakul/inventory";
 import { Ledger } from "@nakul/ledger";
-import { DEV_PASSWORD, Marketplace, opsRoleOf, seedDev, type Role, type User } from "@nakul/marketplace";
+import { DEV_PASSWORD, Marketplace, opsRoleOf, seedDev, type OrderStorePort, type Role, type User } from "@nakul/marketplace";
 import { OperationsCenter } from "@nakul/operations";
-import { FakeProvider, PaymentService, UnitechPayProvider } from "@nakul/payments";
+import { FakeProvider, PaymentService, UnitechPayProvider, type PaymentPort, type PaymentProvider } from "@nakul/payments";
 import { SupportCenter, type Viewer } from "@nakul/support";
 import { createApp } from "./app.js";
 import { loadConfig, type ServerConfig } from "./config.js";
@@ -13,13 +14,24 @@ import { syncMission } from "./delivery-bridge.js";
 import { createPaymentInitiation } from "./payment-runtime.js";
 import { RateLimiter } from "./rate-limit.js";
 
-/** Assemble l'application. Séparé de `main` pour que les tests d'API démarrent la même chose que le vrai serveur. */
-export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now(), log?: Parameters<typeof createApp>[0]["log"]) {
+function paymentProviderFor(cfg: ServerConfig): PaymentProvider {
   const unitechPay = cfg.paymentProvider === "unitechpay" ? cfg.unitechPay : null;
-  const provider = unitechPay
+  return unitechPay
     ? new UnitechPayProvider({ apiKey: unitechPay.apiKey, baseUrl: unitechPay.baseUrl, currency: unitechPay.currency })
     : new FakeProvider(cfg.pspWebhookSecret);
-  const payments = new PaymentService(new Ledger(), provider);
+}
+
+/** Services injectés quand la persistance durable est active (sinon `buildApp` crée les services mémoire). */
+export interface InjectedServices {
+  payments: PaymentService;
+  finance?: PaymentPort;
+  orders?: OrderStorePort;
+}
+
+/** Assemble l'application. Séparé de `main` pour que les tests d'API démarrent la même chose que le vrai serveur. */
+export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now(), log?: Parameters<typeof createApp>[0]["log"], injected?: InjectedServices) {
+  const provider = paymentProviderFor(cfg);
+  const payments = injected?.payments ?? new PaymentService(new Ledger(), provider);
   const ops = new OperationsCenter(now);
   const inventory = new Inventory();
   // Invalidation du cache du storefront : regroupée (au plus un appel par seconde), jamais bloquante, échec toléré
@@ -40,6 +52,8 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
   const market = new Marketplace({
     onCatalogChange: notifyStorefront,
     now, inventory, payments,
+    ...(injected?.finance ? { finance: injected.finance } : {}),
+    ...(injected?.orders ? { orders: injected.orders } : {}),
     commissionBps: country.defaultCommissionBps,
     commissionRule: { id: `country:${country.country}`, version: 1, effectiveFrom: 0, rateBps: country.defaultCommissionBps, fixedMinor: 0, currency: country.currency.code, basis: "ITEM_SUBTOTAL", scope: {} },
     deliveryFeeMinor: 2000, currency: country.currency.code, paymentTtlMinutes: 15,
@@ -53,7 +67,7 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
   });
 
   const delivery = new DeliveryService(now);
-  const sync = (missionId: string) => { syncMission(market, delivery, missionId); };
+  const sync = async (missionId: string) => { await syncMission(market, delivery, missionId); };
 
   // Centre de support : les faits de commande sont relus en direct (aucune copie), les décisions
   // financières restent manuelles, et les dossiers sensibles remontent au centre d'opérations.
@@ -87,15 +101,23 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
     : [];
   // Initiation réelle (redirection Wave/Orange Money) uniquement si un vrai prestataire est branché.
   const paymentInitiation = provider instanceof UnitechPayProvider
-    ? createPaymentInitiation({ payments, initiator: provider, storefrontUrl: cfg.storefrontUrl, now, applyEffects: (e) => market.applyEffects(e) })
+    ? createPaymentInitiation({
+        payments,
+        ...(injected?.finance ? { port: injected.finance } : {}),
+        initiator: provider, storefrontUrl: cfg.storefrontUrl, now,
+        applyEffects: injected?.finance ? (e) => market.syncEffects(e) : (e) => market.applyEffects(e),
+      })
     : null;
   const app = createApp({
-    payments, paymentProvider: provider, shipments: new ShipmentService(new FakeCarrier(cfg.carrierWebhookSecret)), ops,
+    payments,
+    ...(injected?.finance ? { paymentAnomalies: () => injected.finance!.anomalies() } : {}),
+    paymentProvider: provider, shipments: new ShipmentService(new FakeCarrier(cfg.carrierWebhookSecret)), ops,
     tokenSecret: cfg.tokenSecret, now,
     limits: { webhooks: new RateLimiter(100, 50, now), ops: new RateLimiter(30, 5, now) },
     ...(log ? { log } : {}),
     shop: {
       market, payments, delivery: { service: delivery, sync }, now, allowedOrigins: cfg.allowedOrigins, secureCookies: cfg.production, sessionTtlMs: 7 * 24 * 3_600_000,
+      ...(injected?.finance ? { finance: injected.finance } : {}),
       paymentInitiation,
       support: { center: support, sellerStoreId: (u) => { const r = market.sellerProfile(u); return r.ok ? r.value.store.id : null; } },
       // Wave et Orange Money via UnitechPay quand le prestataire réel est actif ; vide en mode factice.
@@ -121,13 +143,40 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
 }
 
 /**
+ * Variante asynchrone : ouvre PostgreSQL quand `PERSISTENCE=postgres`, hydrate le cache de lecture
+ * (paiements, ledger, commandes) puis assemble exactement la même application que `buildApp`.
+ * En mode mémoire, délègue directement à `buildApp`.
+ */
+export async function buildAppAsync(cfg: ServerConfig, now: () => number = () => Date.now(), log?: Parameters<typeof createApp>[0]["log"]) {
+  if (cfg.persistence !== "postgres" || !cfg.databaseUrl) return buildApp(cfg, now, log);
+  const provider = paymentProviderFor(cfg);
+  const core = await openPostgresCore({
+    url: cfg.databaseUrl,
+    provider,
+    pool: { max: cfg.databasePoolMax },
+  });
+  try {
+    const built = buildApp(cfg, now, log, {
+      payments: new PaymentService(new Ledger(), provider),
+      finance: core.paymentPort,
+      orders: core.orders,
+    });
+    await built.market.hydrate();
+    return { ...built, close: core.close };
+  } catch (error) {
+    await core.close().catch(() => undefined);
+    throw error;
+  }
+}
+
+/**
  * Point d'entrée. Échoue vite si la configuration est incomplète.
  * En production, `loadConfig` impose un prestataire de paiement réel (UnitechPay) ; le factice est refusé.
  * La logistique repose sur l'application livreur interne (l'automatisation La Poste est reportée en v2).
  */
 export async function main(env: Record<string, string | undefined> = process.env) {
   const cfg = loadConfig(env);
-  const built = buildApp(cfg, () => Date.now(), (e) => console.log(JSON.stringify({ t: new Date().toISOString(), ...e })));
+  const built = await buildAppAsync(cfg, () => Date.now(), (e) => console.log(JSON.stringify({ t: new Date().toISOString(), ...e })));
   const server = await built.app.listen(cfg.port);
   setInterval(() => { void built.market.sweep(); }, 30_000).unref();
   console.log(JSON.stringify({ t: new Date().toISOString(), msg: "listening", port: cfg.port, devMode: cfg.devMode }));

@@ -39,12 +39,12 @@ function sale(env: ReturnType<typeof setup>) {
 }
 
 /** Mène un colis jusqu'à la livraison (et donc au règlement au registre). */
-function deliver(env: ReturnType<typeof setup>, parcelId: string) {
+async function deliver(env: ReturnType<typeof setup>, parcelId: string) {
   const s1 = env.login("vendeur1@nakul.test");
   get(env.m.sellerAction(s1, parcelId, "accept"));
   get(env.m.sellerAction(s1, parcelId, "prepare"));
   get(env.m.sellerAction(s1, parcelId, "ready"));
-  for (let i = 0; i < 5; i++) get(env.m.simulateCarrierStep(parcelId));
+  for (let i = 0; i < 5; i++) get(await env.m.simulateCarrierStep(parcelId));
   const e = get(env.m.sellerOrder(s1, parcelId)).earnings;
   if (e.basis !== "RECORDED") throw new Error("colis non réglé");
   return { seller: s1, net: e.netMinor };
@@ -54,7 +54,7 @@ describe("libération des fonds après la fenêtre de retour", () => {
   it("les fonds passent d'« en attente » à « disponibles » seulement après le délai", async () => {
     const env = setup();
     const { parcelId } = sale(env);
-    const { seller, net } = deliver(env, parcelId);
+    const { seller, net } = await deliver(env, parcelId);
     expect(get(env.m.sellerFinance(seller))).toMatchObject({ pendingMinor: net, availableMinor: 0 });
     // Avant échéance : rien ne bouge même en balayant.
     expect(await env.m.sweep()).toBe(0);
@@ -70,7 +70,7 @@ describe("libération des fonds après la fenêtre de retour", () => {
   it("une réclamation ouverte gèle la libération (motif lisible)", async () => {
     const env = setup();
     const { buyer, parcelId } = sale(env);
-    const { seller, net } = deliver(env, parcelId);
+    const { seller, net } = await deliver(env, parcelId);
     get(env.m.openClaim(buyer, parcelId, "Article abîmé"));
     env.tick(DAY + 1);
     expect(await env.m.sweep()).toBe(0);
@@ -83,7 +83,7 @@ describe("lots de reversement vendeur", () => {
   it("un colis ne peut appartenir qu'à un seul lot ; quatre yeux puis transmission et paiement prouvé", async () => {
     const env = setup();
     const { parcelId } = sale(env);
-    const { seller, net } = deliver(env, parcelId);
+    const { seller, net } = await deliver(env, parcelId);
     env.tick(DAY + 1);
     await env.m.sweep();
     const rows = get(env.m.sellerPayouts(seller));
@@ -120,10 +120,10 @@ describe("lots de reversement vendeur", () => {
 });
 
 describe("préparation de remboursement", () => {
-  it("inverse la répartition vendeur/commission et re-crédite les fonds clients, sans jamais rembourser", () => {
+  it("inverse la répartition vendeur/commission et re-crédite les fonds clients, sans jamais rembourser", async () => {
     const env = setup();
     const { orderId, parcelId } = sale(env);
-    const { net } = deliver(env, parcelId);
+    const { net } = await deliver(env, parcelId);
     const fin = env.login("finance@nakul.test");
     expect(env.ledger.balance("CUSTOMER_FUNDS_HELD", orderId)).toBe(0);
     const amount = get(env.m.sellerOrder(env.login("vendeur1@nakul.test"), parcelId)).subtotalMinor;

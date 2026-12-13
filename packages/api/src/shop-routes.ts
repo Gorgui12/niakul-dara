@@ -1,7 +1,6 @@
 import type { DeliveryService } from "@nakul/delivery";
 import type { Marketplace, User, Result, Moderation, StoreStatus } from "@nakul/marketplace";
-import type { FakeProvider } from "@nakul/payments";
-import type { PaymentService } from "@nakul/payments";
+import type { FakeProvider, PaymentPort, PaymentService } from "@nakul/payments";
 import type { SupportCenter } from "@nakul/support";
 import type { ApiResponse, RequestInfo } from "./app.js";
 import { deliveryRoute } from "./delivery-routes.js";
@@ -13,8 +12,10 @@ import type { RateLimiter } from "./rate-limit.js";
 export interface ShopDeps {
   market: Marketplace;
   payments: PaymentService;
+  /** Port asynchrone durable (PostgreSQL). Présent : checkout et webhooks passent par la source durable. */
+  finance?: PaymentPort;
   /** Logistique du dernier kilomètre (console admin + application livreur). Absent : ces routes n'existent pas. */
-  delivery?: { service: DeliveryService; sync: (missionId: string) => void };
+  delivery?: { service: DeliveryService; sync: (missionId: string) => Promise<void> };
   /** Centre de support (aide, réclamations, litiges). Absent : ces routes n'existent pas. */
   support?: { center: SupportCenter; sellerStoreId: (u: User) => string | null };
   /** Initiation du paiement chez un prestataire réel (Wave/Orange Money). Absent : paiement simulé ou indisponible. */
@@ -189,7 +190,8 @@ export async function shopRoute(req: RequestInfo, d: ShopDeps): Promise<ApiRespo
     if (wait > 0) return done(json(429, { error: { code: "RATE_LIMITED", message: "Trop de commandes", retryAfterSeconds: wait } }));
     const a = obj(body["address"]);
     const items = Array.isArray(body["items"]) ? (body["items"] as unknown[]).map((i) => ({ productId: s(obj(i)["productId"]), quantity: obj(i)["quantity"] as number })) : [];
-    const r = M.checkout(u, { items, address: { fullName: s(a["fullName"]), phone: s(a["phone"]), city: s(a["city"]), line: s(a["line"]) }, idempotencyKey: s(req.headers["idempotency-key"] ?? body["idempotencyKey"]) });
+    const input = { items, address: { fullName: s(a["fullName"]), phone: s(a["phone"]), city: s(a["city"]), line: s(a["line"]) }, idempotencyKey: s(req.headers["idempotency-key"] ?? body["idempotencyKey"]) };
+    const r = d.finance ? await M.checkoutWithPort(u, input) : M.checkout(u, input);
     if (!r.ok) return done(fromResult(r));
     if (!r.value.created) return done(json(200, r.value.order));
     // Nouvelle commande : on initie le paiement chez le prestataire et on renvoie l'URL de redirection.
@@ -342,13 +344,13 @@ export async function shopRoute(req: RequestInfo, d: ShopDeps): Promise<ApiRespo
         providerEventId: `dev_${orderId}_${success ? "ok" : "ko"}`, type: success ? "payment.succeeded" : "payment.failed",
         providerReference: pay.providerReference, amount: pay.amount, currency: pay.currency, sequence: 1, occurredAt: new Date(d.test.now()).toISOString(),
       });
-      const out = d.payments.handleWebhook(raw, signature);
-      if (out.status === "APPLIED") d.applyEffects(out.effects);
+      const out = d.finance ? await M.handlePaymentWebhook(raw, signature) : d.payments.handleWebhook(raw, signature);
+      if (out.status === "APPLIED" && !d.finance) d.applyEffects(out.effects);
       return done(json(200, { webhook: out.status, order: M.getOrderFor(u, orderId) }));
     }
     if ((m = /^\/dev\/parcels\/([^/]+)\/advance$/.exec(path)) && method === "POST") {
       if (u.role !== "ADMIN") return done(err(403, "FORBIDDEN", "Réservé aux administrateurs"));
-      return done(fromResult(M.simulateCarrierStep(decodeURIComponent(m[1]!))));
+      return done(fromResult(await M.simulateCarrierStep(decodeURIComponent(m[1]!))));
     }
   }
   return done(err(404, "NOT_FOUND", "Route inconnue"));

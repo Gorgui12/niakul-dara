@@ -278,3 +278,25 @@ describe("initiation", () => {
     expect(() => startPayment("pay_3", "order_3", 1000, REF)).toThrow(/déjà utilisée/);
   });
 });
+
+describe("hydratation du cache depuis une source durable", () => {
+  it("restaure le paiement et réindexe sa référence prestataire", () => {
+    const source = startPayment();
+    const cache = new PaymentService(new Ledger(), new FakeProvider("secret"));
+    cache.restore({ ...source, status: "SUCCEEDED", capturedAmount: source.amount });
+    expect(cache.get("pay_1")?.status).toBe("SUCCEEDED");
+    expect(cache.findByOrderId("order_1")?.id).toBe("pay_1");
+
+    cache.restore({ ...source, providerReference: "psp_ref_2", status: "SUCCEEDED" });
+    expect(cache.get("pay_1")?.providerReference).toBe("psp_ref_2");
+    expect(() => cache.initiate({ paymentId: "pay_2", orderId: "order_2", amount: 1000, currency: "XOF", providerReference: REF, now: NOW, ttlMinutes: 15 })).not.toThrow();
+  });
+
+  it("refuse une référence déjà détenue par un autre paiement", () => {
+    const cache = new PaymentService(new Ledger(), new FakeProvider("secret"));
+    const first = startPayment("pay_a", "order_a", 100_000, "ref_a");
+    const second = startPayment("pay_b", "order_b", 100_000, "ref_b");
+    cache.restore(first);
+    expect(() => cache.restore({ ...second, providerReference: "ref_a" })).toThrow(/déjà utilisée/);
+  });
+});

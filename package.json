@@ -9,6 +9,7 @@
     "test": "vitest run",
     "dev": "node scripts/dev-all.mjs",
     "dev:api": "tsx packages/api/src/dev.ts",
+    "db:migrate": "tsx packages/db/src/migrate-cli.ts",
     "seo:check": "node scripts/seo-check.mjs",
     "build": "pnpm -r --filter \"./apps/**\" run build",
     "typecheck:web": "pnpm -r --filter \"./apps/**\" run typecheck",

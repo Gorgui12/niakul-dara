@@ -46,7 +46,7 @@ const asIncidentKind = (v: unknown): IncidentKind => (INCIDENT_KINDS.includes(v 
 export interface DeliveryCtx {
   delivery: DeliveryService;
   /** Rejoue l'état de la mission sur les commandes vendeur (pont). Appelé après chaque mutation d'état. */
-  sync: (missionId: string) => void;
+  sync: (missionId: string) => Promise<void>;
   /** Vérifie une permission de personnel. */
   staffCan: (user: User, perm: "logistics.view" | "logistics.manage") => boolean;
   done: (r: ApiResponse) => ApiResponse;
@@ -70,7 +70,7 @@ export async function deliveryRoute(req: RequestInfo, ctx: DeliveryCtx): Promise
   return driverRoutes(req, ctx);
 }
 
-function adminRoutes(req: RequestInfo, ctx: DeliveryCtx): ApiResponse {
+async function adminRoutes(req: RequestInfo, ctx: DeliveryCtx): Promise<ApiResponse> {
   const { method, path } = req;
   const u = ctx.user;
   if (!u) return ctx.done(err(401, "UNAUTHENTICATED", "Connexion requise"));
@@ -182,7 +182,7 @@ function adminRoutes(req: RequestInfo, ctx: DeliveryCtx): ApiResponse {
   m = /^\/api\/v1\/admin\/logistics\/missions\/([^/]+)\/assign$/.exec(path);
   if (m && method === "POST") {
     const r = D.assign(decodeURIComponent(m[1]!), s(b["driverId"]));
-    if (r.ok) ctx.sync(r.value.id);
+    if (r.ok) await ctx.sync(r.value.id);
     return ctx.done(fromDelivery(r));
   }
   m = /^\/api\/v1\/admin\/logistics\/missions\/([^/]+)\/reassign$/.exec(path);
@@ -193,14 +193,14 @@ function adminRoutes(req: RequestInfo, ctx: DeliveryCtx): ApiResponse {
   m = /^\/api\/v1\/admin\/logistics\/missions\/([^/]+)\/cancel$/.exec(path);
   if (m && method === "POST") {
     const r = D.cancel(decodeURIComponent(m[1]!), "OPERATOR", s(b["reason"]));
-    if (r.ok) ctx.sync(r.value.id);
+    if (r.ok) await ctx.sync(r.value.id);
     return ctx.done(fromDelivery(r));
   }
 
   return ctx.done(err(404, "NOT_FOUND", "Route inconnue"));
 }
 
-function driverRoutes(req: RequestInfo, ctx: DeliveryCtx): ApiResponse {
+async function driverRoutes(req: RequestInfo, ctx: DeliveryCtx): Promise<ApiResponse> {
   const { method, path } = req;
   const u = ctx.user;
   if (!u) return ctx.done(err(401, "UNAUTHENTICATED", "Connexion requise"));
@@ -233,24 +233,24 @@ function driverRoutes(req: RequestInfo, ctx: DeliveryCtx): ApiResponse {
   }
   const missionId = (re: RegExp): string | null => { const mm = re.exec(path); return mm ? decodeURIComponent(mm[1]!) : null; };
   let id: string | null;
-  if ((id = missionId(/^\/api\/v1\/driver\/missions\/([^/]+)\/accept$/)) && method === "POST") return ctx.done(mutate(ctx, () => D.accept(id!, driver.id)));
-  if ((id = missionId(/^\/api\/v1\/driver\/missions\/([^/]+)\/reject$/)) && method === "POST") return ctx.done(mutate(ctx, () => D.reject(id!, driver.id, s(b["reason"]))));
-  if ((id = missionId(/^\/api\/v1\/driver\/missions\/([^/]+)\/arrive$/)) && method === "POST") return ctx.done(mutate(ctx, () => D.arriveAtPickup(id!, driver.id)));
+  if ((id = missionId(/^\/api\/v1\/driver\/missions\/([^/]+)\/accept$/)) && method === "POST") return ctx.done(await mutate(ctx, () => D.accept(id!, driver.id)));
+  if ((id = missionId(/^\/api\/v1\/driver\/missions\/([^/]+)\/reject$/)) && method === "POST") return ctx.done(await mutate(ctx, () => D.reject(id!, driver.id, s(b["reason"]))));
+  if ((id = missionId(/^\/api\/v1\/driver\/missions\/([^/]+)\/arrive$/)) && method === "POST") return ctx.done(await mutate(ctx, () => D.arriveAtPickup(id!, driver.id)));
   if ((id = missionId(/^\/api\/v1\/driver\/missions\/([^/]+)\/pickup$/)) && method === "POST") {
     const missing = strArr(b["missingParcelIds"]);
     const scanned = strArr(b["scannedParcelIds"]);
-    return ctx.done(mutate(ctx, () => D.confirmPickup(id!, driver.id, {
+    return ctx.done(await mutate(ctx, () => D.confirmPickup(id!, driver.id, {
       scannedParcelIds: scanned, ...(missing.length ? { missingParcelIds: missing } : {}),
     })));
   }
-  if ((id = missionId(/^\/api\/v1\/driver\/missions\/([^/]+)\/depart$/)) && method === "POST") return ctx.done(mutate(ctx, () => D.departForDelivery(id!, driver.id)));
+  if ((id = missionId(/^\/api\/v1\/driver\/missions\/([^/]+)\/depart$/)) && method === "POST") return ctx.done(await mutate(ctx, () => D.departForDelivery(id!, driver.id)));
   if ((id = missionId(/^\/api\/v1\/driver\/missions\/([^/]+)\/complete$/)) && method === "POST") {
     const reference = s(b["code"]) || s(b["reference"]);
-    return ctx.done(mutate(ctx, () => D.complete(id!, driver.id, { type: "DELIVERY_CODE", reference, at: ctx.now(), capturedBy: driver.id })));
+    return ctx.done(await mutate(ctx, () => D.complete(id!, driver.id, { type: "DELIVERY_CODE", reference, at: ctx.now(), capturedBy: driver.id })));
   }
   if ((id = missionId(/^\/api\/v1\/driver\/missions\/([^/]+)\/fail$/)) && method === "POST") {
     const reason = asReason(b["reason"]);
-    return ctx.done(mutate(ctx, () => D.failDelivery(id!, driver.id, reason, s(b["note"]))));
+    return ctx.done(await mutate(ctx, () => D.failDelivery(id!, driver.id, reason, s(b["note"]))));
   }
   if ((id = missionId(/^\/api\/v1\/driver\/missions\/([^/]+)\/incidents$/)) && method === "POST") {
     const parcelId = s(b["parcelId"]) || null;
@@ -261,8 +261,8 @@ function driverRoutes(req: RequestInfo, ctx: DeliveryCtx): ApiResponse {
 }
 
 /** Exécute une mutation de mission puis rejoue l'état sur les commandes vendeur (pont). */
-function mutate(ctx: DeliveryCtx, run: () => DeliveryResult<{ id: string }>): ApiResponse {
+async function mutate(ctx: DeliveryCtx, run: () => DeliveryResult<{ id: string }>): Promise<ApiResponse> {
   const r = run();
-  if (r.ok) ctx.sync(r.value.id);
+  if (r.ok) await ctx.sync(r.value.id);
   return fromDelivery(r);
 }

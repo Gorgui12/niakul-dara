@@ -1,5 +1,8 @@
 export type PaymentProviderKind = "fake" | "unitechpay";
 
+/** Stockage de la persistance : mémoire (dev/tests) ou PostgreSQL (production). */
+export type PersistenceKind = "memory" | "postgres";
+
 export interface UnitechPayConfig {
   apiKey: string;
   baseUrl: string;
@@ -25,6 +28,12 @@ export interface ServerConfig {
   unitechPay: UnitechPayConfig | null;
   /** URL publique de la boutique, utilisée pour ramener l'acheteur après paiement. */
   storefrontUrl: string;
+  /** Persistance active. En production, viser `postgres` (Neon) plutôt que la mémoire. */
+  persistence: PersistenceKind;
+  /** Chaîne PostgreSQL (obligatoire si `PERSISTENCE=postgres`). */
+  databaseUrl: string | null;
+  /** Taille maximale du pool PostgreSQL par instance (DATABASE_POOL_MAX). */
+  databasePoolMax: number;
 }
 
 /**
@@ -48,6 +57,18 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
   if (new Set(secrets).size !== secrets.length) problems.push("les trois secrets doivent être distincts");
   const devMode = env["DEV_MODE"] === "1";
   if (devMode && env["NODE_ENV"] === "production") problems.push("DEV_MODE=1 interdit en production");
+
+  // Persistance : mémoire par défaut (dev/tests) ; PostgreSQL exige une URL complète.
+  const persistenceRaw = (env["PERSISTENCE"] ?? "memory").trim();
+  const persistence: PersistenceKind | null =
+    persistenceRaw === "memory" || persistenceRaw === "postgres" ? persistenceRaw : null;
+  if (!persistence) problems.push("PERSISTENCE (memory ou postgres)");
+  const databaseUrl = (env["DATABASE_URL"] ?? "").trim() || null;
+  if (persistence === "postgres" && !databaseUrl) problems.push("DATABASE_URL (requis si PERSISTENCE=postgres)");
+  const databasePoolMax = Number(env["DATABASE_POOL_MAX"] ?? "5");
+  if (!Number.isInteger(databasePoolMax) || databasePoolMax < 1 || databasePoolMax > 100) {
+    problems.push("DATABASE_POOL_MAX (entier entre 1 et 100)");
+  }
 
   // Par défaut le prestataire factice (dev) ; la production exige explicitement `unitechpay`.
   const providerRaw = (env["PAYMENT_PROVIDER"] ?? "fake").trim();
@@ -79,5 +100,6 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
     port, production: env["NODE_ENV"] === "production", tokenSecret, pspWebhookSecret, carrierWebhookSecret,
     allowedOrigins, devMode, revalidate: revalidateUrl ? { url: revalidateUrl, secret: revalidateSecret } : null,
     paymentProvider: paymentProvider ?? "fake", unitechPay, storefrontUrl,
+    persistence: persistence ?? "memory", databaseUrl, databasePoolMax,
   };
 }

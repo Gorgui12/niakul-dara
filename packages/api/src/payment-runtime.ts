@@ -1,4 +1,4 @@
-import type { Effect, PaymentInitiator, PaymentService } from "@nakul/payments";
+import type { Effect, PaymentInitiator, PaymentPort, PaymentService } from "@nakul/payments";
 
 /**
  * Pont entre la boutique et un prestataire capable d'initier un paiement (UnitechPay : Wave/Orange Money).
@@ -18,15 +18,17 @@ export interface PaymentInitiation {
 
 export function createPaymentInitiation(opts: {
   payments: PaymentService;
+  /** Port durable : s'il est fourni, les lectures/écritures de paiement passent par PostgreSQL. */
+  port?: PaymentPort;
   initiator: PaymentInitiator;
   storefrontUrl: string;
   now: () => number;
-  applyEffects: (effects: readonly Effect[]) => void;
+  applyEffects: (effects: readonly Effect[]) => void | Promise<void>;
 }): PaymentInitiation {
   const base = opts.storefrontUrl.replace(/\/+$/, "");
   return {
     async initiate(input) {
-      const payment = opts.payments.findByOrderId(input.orderId);
+      const payment = opts.port ? await opts.port.findByOrderId(input.orderId) : opts.payments.findByOrderId(input.orderId);
       if (!payment) throw new Error(`Paiement introuvable pour la commande ${input.orderId}`);
       const result = await opts.initiator.initiatePayment({
         amount: input.amount,
@@ -36,14 +38,15 @@ export function createPaymentInitiation(opts: {
         customer: input.buyer,
         returnUrl: `${base}/commandes/${encodeURIComponent(input.orderId)}`,
       });
-      opts.payments.bindInitiation(payment.id, result.providerTransactionId, result.paymentUrl);
+      if (opts.port) await opts.port.bindInitiation(payment.id, result.providerTransactionId, result.paymentUrl);
+      else opts.payments.bindInitiation(payment.id, result.providerTransactionId, result.paymentUrl);
       return { paymentUrl: result.paymentUrl };
     },
     async sync(orderId) {
-      const payment = opts.payments.findByOrderId(orderId);
+      const payment = opts.port ? await opts.port.findByOrderId(orderId) : opts.payments.findByOrderId(orderId);
       if (!payment || (payment.status !== "PENDING" && payment.status !== "INITIATED")) return;
-      const outcome = await opts.payments.syncPending(payment.id, opts.now());
-      if (outcome.status === "APPLIED") opts.applyEffects(outcome.effects);
+      const outcome = opts.port ? await opts.port.syncPending(payment.id, opts.now()) : await opts.payments.syncPending(payment.id, opts.now());
+      if (outcome.status === "APPLIED") await opts.applyEffects(outcome.effects);
     },
   };
 }

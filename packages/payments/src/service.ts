@@ -118,6 +118,22 @@ export class PaymentService {
     return [...this.payments.values()];
   }
 
+  /**
+   * Hydrate le cache mémoire depuis une source durable (PostgreSQL) : le service reste l'oracle de
+   * lecture (vues, tableaux de bord) tandis que les mutations passent par le port asynchrone.
+   * Idempotent : un paiement déjà présent est remplacé, la référence prestataire est réindexée.
+   */
+  restore(payment: Payment): void {
+    const previous = this.payments.get(payment.id);
+    if (previous && previous.providerReference !== payment.providerReference && this.byReference.get(previous.providerReference) === payment.id) {
+      this.byReference.delete(previous.providerReference);
+    }
+    const owner = this.byReference.get(payment.providerReference);
+    if (owner && owner !== payment.id) throw new Error("Référence prestataire déjà utilisée");
+    this.payments.set(payment.id, { ...payment, deferred: [...payment.deferred] });
+    this.byReference.set(payment.providerReference, payment.id);
+  }
+
   /** Paiement associé à une commande (un seul par commande dans le modèle actuel). */
   findByOrderId(orderId: string): Payment | undefined {
     for (const p of this.payments.values()) if (p.orderId === orderId) return p;

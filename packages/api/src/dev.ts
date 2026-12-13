@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { signToken } from "./auth.js";
 import { main } from "./main.js";
 
@@ -6,6 +7,8 @@ import { main } from "./main.js";
  * Lancement local : génère des secrets aléatoires s'ils ne sont pas fournis, démarre le serveur avec les FAUX
  * prestataires, et affiche des jetons de test (valables 8 h) pour les trois rôles. Jamais pour la production.
  */
+// Chargement local optionnel : les variables déjà présentes dans l'environnement gardent la priorité.
+if (existsSync(".env")) process.loadEnvFile(".env");
 const rnd = () => randomBytes(24).toString("hex");
 const env = {
   DEV_MODE: "1",
@@ -14,6 +17,9 @@ const env = {
   CARRIER_WEBHOOK_SECRET: process.env["CARRIER_WEBHOOK_SECRET"] ?? rnd(),
   PORT: process.env["PORT"] ?? "3000",
   NODE_ENV: "development",
+  ...(process.env["PERSISTENCE"] ? { PERSISTENCE: process.env["PERSISTENCE"] } : {}),
+  ...(process.env["DATABASE_URL"] ? { DATABASE_URL: process.env["DATABASE_URL"] } : {}),
+  ...(process.env["DATABASE_POOL_MAX"] ? { DATABASE_POOL_MAX: process.env["DATABASE_POOL_MAX"] } : {}),
 };
 await main(env);
 const exp = Date.now() + 8 * 3_600_000;

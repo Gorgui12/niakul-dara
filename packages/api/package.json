@@ -7,6 +7,7 @@
   "types": "src/index.ts",
   "dependencies": {
     "@nakul/config-country": "workspace:*",
+    "@nakul/db": "workspace:*",
     "@nakul/delivery": "workspace:*",
     "@nakul/domain": "workspace:*",
     "@nakul/fulfillment": "workspace:*",

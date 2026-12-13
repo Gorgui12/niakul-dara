@@ -213,13 +213,13 @@ describe("vendeurs : isolation et cycle de vie", () => {
     const { m, login } = setup();
     expect(m.sellerOrders_(login("vendeur3@nakul.test"))).toMatchObject({ ok: false, code: "STORE_NOT_APPROVED" });
   });
-  it("transitions validées par le domaine ; cycle complet jusqu'au règlement dans le ledger", () => {
+  it("transitions validées par le domaine ; cycle complet jusqu'au règlement dans le ledger", async () => {
     const { m, login, parcelId, payments } = paidOrder();
     const s1 = login("vendeur1@nakul.test");
     expect(m.sellerAction(s1, parcelId, "ready")).toMatchObject({ ok: false, code: "INVALID_STATE" }); // saut interdit
     for (const a of ["accept", "prepare", "ready"] as const) expect(m.sellerAction(s1, parcelId, a).ok).toBe(true);
-    for (let i = 0; i < 5; i++) expect(m.simulateCarrierStep(parcelId).ok).toBe(true);
-    expect(m.simulateCarrierStep(parcelId).ok).toBe(false); // livré : plus rien à avancer
+    for (let i = 0; i < 5; i++) expect((await m.simulateCarrierStep(parcelId)).ok).toBe(true);
+    expect((await m.simulateCarrierStep(parcelId)).ok).toBe(false); // livré : plus rien à avancer
     const f = m.sellerFinance(s1);
     expect(f).toMatchObject({ ok: true, value: { pendingMinor: 285000 - 28500, settledOrders: 1 } });
     expect(payments.ledger.balance("PLATFORM_COMMISSION")).toBe(28500);

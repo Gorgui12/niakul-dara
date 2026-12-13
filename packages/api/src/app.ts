@@ -4,7 +4,7 @@ import {
   fromPaymentAnomaly, fromShipmentAnomaly, ingestAll,
   type CaseErrorCode, type CaseResult, type OperationsCenter, type Operator, type Role,
 } from "@nakul/operations";
-import { receiveNotification, type PaymentProvider, type PaymentService } from "@nakul/payments";
+import { receiveNotification, type Anomaly, type PaymentProvider, type PaymentService } from "@nakul/payments";
 import { opsRoleOf } from "@nakul/marketplace";
 import { verifyToken } from "./auth.js";
 import type { RateLimiter } from "./rate-limit.js";
@@ -12,6 +12,8 @@ import { shopRoute, sessionUser, type ShopDeps } from "./shop-routes.js";
 
 export interface AppDeps {
   payments: PaymentService;
+  /** Source des anomalies de paiement (défaut : cache mémoire ; PostgreSQL : port durable). */
+  paymentAnomalies?: () => readonly Anomaly[] | Promise<readonly Anomaly[]>;
   paymentProvider: PaymentProvider;
   shipments: ShipmentService;
   ops: OperationsCenter;
@@ -59,8 +61,9 @@ export interface RequestInfo {
 export function createApp(deps: AppDeps) {
   const maxBody = deps.maxBodyBytes ?? 1_000_000;
 
-  const syncCases = () => {
-    ingestAll(deps.ops, deps.payments.anomalies().map((a) => {
+  const syncCases = async () => {
+    const anomalies = deps.paymentAnomalies ? await deps.paymentAnomalies() : deps.payments.anomalies();
+    ingestAll(deps.ops, anomalies.map((a) => {
       const payment = a.paymentId ? deps.payments.get(a.paymentId) : undefined;
       return fromPaymentAnomaly(a, payment?.orderId, payment?.amount);
     }));
@@ -109,13 +112,18 @@ export function createApp(deps: AppDeps) {
       const signature = req.headers["x-signature"];
       let outcome: { status: string; code?: string };
       if (path === "/webhooks/payments") {
-        const o = await receiveNotification(deps.payments, deps.paymentProvider, req.rawBody, signature);
-        outcome = o;
-        if (o.status === "APPLIED" && deps.shop) deps.shop.applyEffects(o.effects);
+        if (deps.shop?.finance) {
+          // Persistance durable : le port applique l'événement, met à jour le cache et persiste les commandes.
+          outcome = await deps.shop.market.handlePaymentWebhook(req.rawBody, signature);
+        } else {
+          const o = await receiveNotification(deps.payments, deps.paymentProvider, req.rawBody, signature);
+          outcome = o;
+          if (o.status === "APPLIED" && deps.shop) deps.shop.applyEffects(o.effects);
+        }
       } else {
         outcome = deps.shipments.handleTracking(req.rawBody, signature);
       }
-      syncCases();
+      await syncCases();
       if (outcome.status === "REJECTED") {
         return outcome.code === "INVALID_SIGNATURE" ? err(401, "INVALID_SIGNATURE", "Signature invalide") : err(400, "MALFORMED_EVENT", "Événement mal formé");
       }

@@ -95,11 +95,11 @@ export function registerParcelForReadyOrder(
   return r.ok ? r.value.id : null;
 }
 
-function applySteps(market: Marketplace, sellerOrderId: string, upto: number): BridgeOutcome {
+async function applySteps(market: Marketplace, sellerOrderId: string, upto: number): Promise<BridgeOutcome> {
   const applied: SellerOrderState[] = [];
   for (let i = 0; i <= upto; i++) {
     const step = PATH[i]!;
-    const r = market.carrierApply(sellerOrderId, step.event, step.actor, step.proofs);
+    const r = await market.carrierApply(sellerOrderId, step.event, step.actor, step.proofs);
     if (r.ok) {
       applied.push(r.value.state);
       continue;
@@ -115,7 +115,7 @@ function applySteps(market: Marketplace, sellerOrderId: string, upto: number): B
  * (affectation, collecte, départ, remise, échec, annulation). Idempotent : rejouer la même mission ne produit pas
  * de transition supplémentaire.
  */
-export function syncMission(market: Marketplace, delivery: DeliveryService, missionId: string): BridgeOutcome[] {
+export async function syncMission(market: Marketplace, delivery: DeliveryService, missionId: string): Promise<BridgeOutcome[]> {
   const mission = delivery.getMission(missionId);
   if (!mission) return [];
   const sellerOrderIds = [...new Set(mission.parcelIds.flatMap((id) => {
@@ -124,18 +124,22 @@ export function syncMission(market: Marketplace, delivery: DeliveryService, miss
   }))];
 
   if (mission.state === "FAILED") {
-    return sellerOrderIds.map((sid) => {
-      const first = applySteps(market, sid, 3);
-      const failed = market.carrierApply(sid, "DELIVERY_FAILED", "CARRIER", ["REASON"]);
-      const returned = failed.ok ? market.carrierApply(sid, "RETURN_TO_SELLER", "SYSTEM", []) : failed;
+    const outcomes: BridgeOutcome[] = [];
+    for (const sid of sellerOrderIds) {
+      const first = await applySteps(market, sid, 3);
+      const failed = await market.carrierApply(sid, "DELIVERY_FAILED", "CARRIER", ["REASON"]);
+      const returned = failed.ok ? await market.carrierApply(sid, "RETURN_TO_SELLER", "SYSTEM", []) : failed;
       if (failed.ok) first.applied.push(failed.value.state);
       if (returned.ok) first.applied.push(returned.value.state);
       first.blocked = returned.ok ? first.blocked : returned.message;
-      return first;
-    });
+      outcomes.push(first);
+    }
+    return outcomes;
   }
 
   const target = TARGET[mission.state];
   if (target === undefined || target < 0) return [];
-  return sellerOrderIds.map((sid) => applySteps(market, sid, target));
+  const outcomes: BridgeOutcome[] = [];
+  for (const sid of sellerOrderIds) outcomes.push(await applySteps(market, sid, target));
+  return outcomes;
 }

@@ -75,14 +75,14 @@ describe("centre vendeur : commandes", () => {
     expect(get(env.m.sellerOrder(s1, a.parcelId)).ship).toBeNull();
   });
 
-  it("gains : estimation provisoire avant la livraison, valeur enregistrée au registre après", () => {
+  it("gains : estimation provisoire avant la livraison, valeur enregistrée au registre après", async () => {
     const env = setup();
     const s1 = env.login("vendeur1@nakul.test");
     const { parcelId, product } = sale(env);
     get(env.m.sellerAction(s1, parcelId, "accept"));
     expect(get(env.m.sellerOrder(s1, parcelId)).earnings).toMatchObject({ basis: "ESTIMATE", commissionMinor: 28500, netMinor: product.priceMinor - 28500, commissionBps: 1000 });
     for (const a of ["prepare", "ready"] as const) get(env.m.sellerAction(s1, parcelId, a));
-    for (let i = 0; i < 5; i++) get(env.m.simulateCarrierStep(parcelId));
+    for (let i = 0; i < 5; i++) get(await env.m.simulateCarrierStep(parcelId));
     const e = get(env.m.sellerOrder(s1, parcelId)).earnings;
     expect(e).toEqual({ basis: "RECORDED", commissionMinor: 28500, netMinor: product.priceMinor - 28500 });
     expect(get(env.m.sellerFinance(s1))).toMatchObject({ pendingMinor: product.priceMinor - 28500, availableMinor: 0, settledOrders: 1, grossSettledMinor: product.priceMinor, commissionSettledMinor: 28500, inProgressEstimateMinor: 0, payoutsSupported: true });
@@ -148,12 +148,12 @@ describe("centre vendeur : stock", () => {
     expect(moves[0]!.reason).toBe("Réception fournisseur");
   });
 
-  it("la collecte du colis écrit un mouvement SALE", () => {
+  it("la collecte du colis écrit un mouvement SALE", async () => {
     const env = setup();
     const s1 = env.login("vendeur1@nakul.test");
     const { parcelId, product } = sale(env, "Canapé", 2);
     for (const a of ["accept", "prepare", "ready"] as const) get(env.m.sellerAction(s1, parcelId, a));
-    get(env.m.simulateCarrierStep(parcelId)); get(env.m.simulateCarrierStep(parcelId));
+    get(await env.m.simulateCarrierStep(parcelId)); get(await env.m.simulateCarrierStep(parcelId));
     const moves = get(env.m.sellerStockMoves(s1, { productId: product.id })).items;
     expect(moves[0]).toMatchObject({ kind: "SALE", delta: -2, onHandAfter: 3 });
   });
@@ -231,13 +231,13 @@ describe("centre vendeur : catalogue, import, actions groupées", () => {
 });
 
 describe("centre vendeur : finances, réclamations, profil", () => {
-  it("transactions : règlement relu dans le registre, filtres, aucun montant inventé", () => {
+  it("transactions : règlement relu dans le registre, filtres, aucun montant inventé", async () => {
     const env = setup();
     const s1 = env.login("vendeur1@nakul.test");
     expect(get(env.m.sellerTransactions(s1)).items).toEqual([]);
     const { parcelId, product } = sale(env);
     for (const a of ["accept", "prepare", "ready"] as const) get(env.m.sellerAction(s1, parcelId, a));
-    for (let i = 0; i < 5; i++) get(env.m.simulateCarrierStep(parcelId));
+    for (let i = 0; i < 5; i++) get(await env.m.simulateCarrierStep(parcelId));
     const t = get(env.m.sellerTransactions(s1));
     expect(t.total).toBe(1);
     expect(t.items[0]).toMatchObject({ kind: "SETTLEMENT", status: "PENDING", grossMinor: product.priceMinor, commissionMinor: 28500, amountMinor: product.priceMinor - 28500, parcelId });
