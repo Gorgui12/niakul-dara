@@ -8,10 +8,11 @@ import { App } from "./App.js";
 import "./index.css";
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
+const api = createClient({ baseUrl: import.meta.env.VITE_API_URL ?? "" });
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={qc}>
-      <ApiProvider client={createClient()}>
+      <ApiProvider client={api}>
         <BrowserRouter><App /></BrowserRouter>
       </ApiProvider>
     </QueryClientProvider>

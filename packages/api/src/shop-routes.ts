@@ -75,7 +75,7 @@ export function corsHeaders(req: RequestInfo, d: ShopDeps): Record<string, strin
 }
 
 const cookieHeader = (d: ShopDeps, token: string, maxAgeS: number) =>
-  `${COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeS}${d.secureCookies ? "; Secure" : ""}`;
+  `${COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=${d.secureCookies ? "None" : "Lax"}; Path=/; Max-Age=${maxAgeS}${d.secureCookies ? "; Secure" : ""}`;
 
 /** Retourne null si la route n'est pas une route boutique. */
 export async function shopRoute(req: RequestInfo, d: ShopDeps): Promise<ApiResponse | null> {
