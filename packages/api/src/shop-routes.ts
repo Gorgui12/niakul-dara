@@ -79,6 +79,13 @@ const cookieHeader = (d: ShopDeps, token: string, maxAgeS: number) =>
 
 /** Retourne null si la route n'est pas une route boutique. */
 export async function shopRoute(req: RequestInfo, d: ShopDeps): Promise<ApiResponse | null> {
+  const response = await shopRouteInner(req, d);
+  if (!response || req.method === "GET" || req.method === "OPTIONS" || response.status >= 400) return response;
+  try { await d.market.flush(); } catch { return json(500, { error: { code: "PERSISTENCE_ERROR", message: "Échec de la persistance" } }, corsHeaders(req, d)); }
+  return response;
+}
+
+async function shopRouteInner(req: RequestInfo, d: ShopDeps): Promise<ApiResponse | null> {
   const { method } = req;
   const path = req.path;
   const isApi = path.startsWith("/api/v1/");
@@ -175,10 +182,12 @@ export async function shopRoute(req: RequestInfo, d: ShopDeps): Promise<ApiRespo
     }
     const l = M.login(s(body["email"]), s(body["password"]));
     if (!l.ok) return done(fromResult(l));
+    await M.flush();
     return done(json(path.endsWith("/register") ? 201 : 200, { user: l.value.user }, { "set-cookie": cookieHeader(d, l.value.token, Math.floor(d.sessionTtlMs / 1000)) }));
   }
   if (route === "POST /api/v1/auth/logout") {
     M.logout(readCookie(req.headers["cookie"], COOKIE));
+    await M.flush();
     return done(json(200, { ok: true }, { "set-cookie": cookieHeader(d, "", 0) }));
   }
   if (route === "GET /api/v1/auth/me") return done(user ? json(200, { user }) : err(401, "UNAUTHENTICATED", "Non connecté"));

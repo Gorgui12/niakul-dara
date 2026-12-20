@@ -9,6 +9,7 @@ import { PgLedgerPort } from "./pg-ledger-port.js";
 import { PgOrderRepository } from "./pg-orders.js";
 import { PgPaymentPort } from "./pg-payment-port.js";
 import { PgPaymentService } from "./pg-payments.js";
+import { PgMarketplaceRepository } from "./pg-marketplace.js";
 import { createPostgresServices } from "./persistence.js";
 
 export interface OpenPostgresInput {
@@ -49,6 +50,7 @@ export async function openPostgresCore(input: OpenPostgresCoreInput) {
       ledger,
       payments,
       orders: new PgOrderRepository(db),
+      marketplace: new PgMarketplaceRepository(db),
       ledgerPort: new PgLedgerPort(ledger),
       paymentPort: new PgPaymentPort(payments),
       close: () => db.close(),

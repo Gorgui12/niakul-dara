@@ -227,7 +227,7 @@ describe("configuration", () => {
   const ok = { TOKEN_SECRET: "t".repeat(32), PSP_WEBHOOK_SECRET: "p".repeat(16), CARRIER_WEBHOOK_SECRET: "c".repeat(16), PORT: "8080" };
   it("valide une configuration complète (factice en dev, UnitechPay en production)", () => {
     expect(loadConfig(ok)).toMatchObject({ port: 8080, production: false, paymentProvider: "fake", unitechPay: null });
-    const prod = loadConfig({ ...ok, NODE_ENV: "production", PAYMENT_PROVIDER: "unitechpay", UNITECHPAY_API_KEY: "u".repeat(16) });
+    const prod = loadConfig({ ...ok, NODE_ENV: "production", PERSISTENCE: "postgres", DATABASE_URL: "postgres://u:p@localhost:5432/db", PAYMENT_PROVIDER: "unitechpay", UNITECHPAY_API_KEY: "u".repeat(16) });
     expect(prod).toMatchObject({ production: true, paymentProvider: "unitechpay" });
     expect(prod.unitechPay?.apiKey).toBe("u".repeat(16));
   });

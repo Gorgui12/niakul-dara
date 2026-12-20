@@ -18,12 +18,13 @@ import {
   type SettlementBatchStatus,
 } from "@nakul/finance";
 import { PayoutGate, RefundRegistry, holdForReconciliation, releaseFunds, reserveRefund } from "@nakul/aftersales";
-import type { Inventory } from "@nakul/inventory";
+import type { Inventory, ReservationStatus } from "@nakul/inventory";
 import type { PaymentService, Effect, InitiateInput, Payment, PaymentPort, WebhookOutcome } from "@nakul/payments";
 import { can, permissionsOf, STAFF_ROLES, STAFF_ROLE_LABELS, type Permission, type StaffRole } from "./permissions.js";
 export * from "./permissions.js";
 import { DEFAULT_TAXONOMY, formatAttribute, norm, validateAttributes, type AttributeDef, type AttributeMap, type Capability, type CategoryDef } from "./taxonomy.js";
 export * from "./taxonomy.js";
+import type { MarketplaceStorePort } from "./store-port.js";
 
 /**
  * Couche métier « boutique » : comptes, vendeurs, produits, commandes. Elle RÉUTILISE les services existants
@@ -128,6 +129,8 @@ export interface MarketplaceOptions {
   finance?: PaymentPort;
   /** Persistance durable des commandes. Si fourni, chaque écriture de commande est répliquée (PG = vérité). */
   orders?: OrderStorePort;
+  /** Persistance durable du noyau boutique (comptes, sessions, boutiques, catalogue, stock). */
+  store?: MarketplaceStorePort;
   commissionBps: number;
   /** Règle de commission versionnée (par défaut : dérivée de `commissionBps`). Un changement de politique
    *  s'exprime par une nouvelle règle, jamais par une réécriture du passé. */
@@ -187,6 +190,14 @@ export class Marketplace {
   /** Runs de rapprochement prestataire, en mémoire comme tout le reste du système. */
   private readonly reconRuns = new Map<string, ReconciliationRun>();
   private seq = 0;
+  private readonly pendingWrites: Promise<void>[] = [];
+  private readonly writeFailures: unknown[] = [];
+  private background<T>(p: Promise<T>): void { this.pendingWrites.push(p.then(() => undefined, (error) => { this.writeFailures.push(error); })); }
+  /** Attend que les écritures durables en cours (best-effort) soient terminées. */
+  async flush(): Promise<void> {
+    await Promise.all(this.pendingWrites.splice(0));
+    if (this.writeFailures.length > 0) throw this.writeFailures.splice(0)[0];
+  }
 
   constructor(private readonly o: MarketplaceOptions) {
     this.commissionRule = o.commissionRule ?? {
@@ -227,12 +238,14 @@ export class Marketplace {
     const u: UserRec = { id: this.id("usr"), email, name, role, ...(role === "ADMIN" && staffRole ? { staffRole } : {}), disabled: false, salt, hash: hashPw(password, salt) };
     this.users.set(u.id, u);
     this.byEmail.set(email, u.id);
+    this.persistUser(u);
     return pub(u);
   }
 
   createStore(ownerId: string, name: string, city: string, status: StoreStatus): Store {
     const s: Store = { id: this.id("sto"), slug: this.uniqueSlug(name, "boutique", (x) => [...this.stores.values()].some((t) => t.slug === x)), ownerId, name, city, status, phone: "", description: "", address: "", pickupNote: "", createdAt: this.o.now(), reviewNote: null };
     this.stores.set(s.id, s);
+    this.persistStore(s);
     return s;
   }
 
@@ -252,11 +265,19 @@ export class Marketplace {
     const expected = Buffer.from(u?.hash ?? "00".repeat(64), "hex");
     if (!u || u.disabled || !timingSafeEqual(computed, expected)) return fail("UNAUTHENTICATED", "Identifiants incorrects");
     const token = randomBytes(32).toString("base64url");
-    this.sessions.set(sha(token), { userId: u.id, expiresAt: this.o.now() + this.o.sessionTtlMs });
+    const h = sha(token);
+    const expiresAt = this.o.now() + this.o.sessionTtlMs;
+    this.sessions.set(h, { userId: u.id, expiresAt });
+    if (this.o.store) this.background(this.o.store.saveSession(h, u.id, expiresAt));
     return ok({ token, user: pub(u) });
   }
 
-  logout(token: string | undefined) { if (token) this.sessions.delete(sha(token)); }
+  logout(token: string | undefined) {
+    if (!token) return;
+    const h = sha(token);
+    this.sessions.delete(h);
+    if (this.o.store) this.background(this.o.store.deleteSession(h));
+  }
 
   authenticate(token: string | undefined): User | null {
     if (!token) return null;
@@ -530,17 +551,18 @@ export class Marketplace {
     if (!q.value.valid) return fail("OUT_OF_STOCK", q.value.lines.find((l) => l.problem)!.title + " : " + q.value.lines.find((l) => l.problem)!.problem);
 
     const orderId = this.id("ord");
-    const held: Array<{ id: string }> = [];
+    const held: Array<{ id: string; productId: string }> = [];
     const byStore = new Map<string, typeof q.value.lines>();
     for (const l of q.value.lines) byStore.set(l.store.id, [...(byStore.get(l.store.id) ?? []), l]);
     try {
       for (const l of q.value.lines) {
         const rid = `res:${orderId}:${l.id}`;
         this.o.inventory.reserve(rid, l.id, l.quantity);
-        held.push({ id: rid });
+        held.push({ id: rid, productId: l.id });
+        this.persistStock(l.id);
       }
     } catch {
-      for (const h of held) this.o.inventory.release(h.id);
+      for (const h of held) { this.o.inventory.release(h.id); this.persistStock(h.productId); }
       return fail("OUT_OF_STOCK", "Stock insuffisant, réessayez");
     }
     const now = this.o.now();
@@ -575,6 +597,7 @@ export class Marketplace {
   /** Annule une préparation dont l'initiation/la persistance a échoué : libère le stock réservé. */
   private abortCheckout(draft: CheckoutDraft): void {
     for (const rid of new Set(draft.sellerOrders.flatMap((so) => so.reservationIds))) this.o.inventory.release(rid);
+    for (const so of draft.sellerOrders) for (const l of so.lines) this.persistStock(l.productId);
   }
 
   /** Instantané persistable d'une commande (pour la persistance et l'hydratation). */
@@ -622,11 +645,69 @@ export class Marketplace {
     }
   }
 
+  private persistUser(u: UserRec): void {
+    const db = this.o.store; if (!db) return;
+    this.background(db.saveUser({ id: u.id, email: u.email, name: u.name, role: u.role, ...(u.staffRole ? { staffRole: u.staffRole } : {}), disabled: u.disabled, salt: u.salt, hash: u.hash }));
+  }
+  private persistStore(s: Store): void {
+    const db = this.o.store; if (!db) return;
+    this.background(db.saveStore({ id: s.id, slug: s.slug, ownerId: s.ownerId, name: s.name, city: s.city, status: s.status, phone: s.phone, description: s.description, address: s.address, pickupNote: s.pickupNote, createdAt: s.createdAt, reviewNote: s.reviewNote }));
+  }
+  private persistProduct(p: Product): void {
+    const db = this.o.store; if (!db) return;
+    this.background(db.saveProduct({ id: p.id, slug: p.slug, storeId: p.storeId, title: p.title, description: p.description, categoryId: p.categoryId, updatedAt: p.updatedAt, brand: p.brand, attributes: p.attributes, priceMinor: p.priceMinor, currency: p.currency, published: p.published, moderation: p.moderation, moderationNote: p.moderationNote, dimensionsMm: p.dimensionsMm, sku: p.sku, lowStockAt: p.lowStockAt }));
+  }
+  private persistStock(productId: string): void {
+    const db = this.o.store; if (!db) return;
+    const onHand = this.o.inventory.onHand(productId);
+    const available = this.o.inventory.available(productId);
+    this.background(db.saveStock(productId, onHand, Math.max(0, onHand - available)));
+  }
+  private persistStockMove(m: StockMove): void { const db = this.o.store; if (!db) return; this.background(db.saveStockMove(m)); }
+  private persistStoreEvent(e: StoreEvent): void { const db = this.o.store; if (!db) return; this.background(db.saveStoreEvent(e)); }
+  private persistModerationEvent(e: ModerationEvent): void { const db = this.o.store; if (!db) return; this.background(db.saveModerationEvent(e)); }
+  private persistCategory(c: CategoryDef): void { const db = this.o.store; if (!db) return; this.background(db.saveCategory({ ...c, aliases: c.aliases ?? [] })); }
+
+  private reservationStatus(state: SellerOrderState): ReservationStatus {
+    if (state === "CREATED") return "HELD";
+    if (state === "EXPIRED" || state === "REJECTED" || state === "CANCELLED" || state === "REFUND_PENDING" || state === "REFUNDED") return "RELEASED";
+    if (state === "PAID" || state === "ACCEPTED" || state === "PREPARING" || state === "READY_FOR_PICKUP" || state === "PICKUP_ASSIGNED") return "CONFIRMED";
+    return "COMMITTED";
+  }
+
   /**
-   * Hydrate le cache de lecture depuis la source durable : paiements, ledger et graphe des commandes.
-   * À appeler une fois au démarrage quand `finance`/`orders` sont configurés. Idempotent.
+   * Hydrate le cache de lecture depuis la source durable : paiements, ledger, commandes et noyau boutique.
+   * À appeler une fois au démarrage quand les ports durables sont configurés. Idempotent.
    */
   async hydrate(): Promise<void> {
+    if (this.o.store) {
+      const d = await this.o.store.loadAll();
+      for (const u of d.users) {
+        const rec: UserRec = { id: u.id, email: u.email, name: u.name, role: u.role as Role, ...(u.staff_role ? { staffRole: u.staff_role as StaffRole } : {}), disabled: u.disabled, salt: u.salt, hash: u.hash };
+        this.users.set(rec.id, rec);
+        this.byEmail.set(rec.email, rec.id);
+      }
+      for (const s of d.sessions) this.sessions.set(s.token_hash, { userId: s.user_id, expiresAt: Number(s.expires_at_ms) });
+      const parseAttrs = (v: unknown): unknown => { try { return typeof v === "string" ? JSON.parse(v) : v ?? []; } catch { return []; } };
+      const categories = new Map<string, CategoryDef>();
+      for (const c of d.categories) categories.set(c.id, {
+        id: c.id, name: c.name, parentId: c.parent_id, order: c.sort_order, active: c.active, icon: c.icon,
+        attributes: parseAttrs(c.attributes) as AttributeDef[], capabilities: c.capabilities as Capability[], aliases: c.aliases,
+      });
+      for (const c of DEFAULT_TAXONOMY) if (!categories.has(c.id)) categories.set(c.id, { ...c });
+      this.taxonomy.clear();
+      for (const c of categories.values()) this.taxonomy.set(c.id, c);
+      if (d.categories.length === 0) await Promise.all([...this.taxonomy.values()].map((c) => this.o.store!.saveCategory({ ...c, aliases: c.aliases ?? [] })));
+      for (const s of d.stores) this.stores.set(s.id, { id: s.id, slug: s.slug, ownerId: s.owner_id, name: s.name, city: s.city, status: s.status as StoreStatus, phone: s.phone, description: s.description, address: s.address, pickupNote: s.pickup_note, createdAt: Number(s.created_at_ms), reviewNote: s.review_note });
+      for (const e of d.storeEvents) this.storeEvents.push({ id: e.id, storeId: e.store_id, at: Number(e.at_ms), actor: e.actor, actorName: e.actor_name, kind: e.kind as StoreEvent["kind"], from: e.from_status as StoreStatus, to: e.to_status as StoreStatus, reason: e.reason });
+      for (const p of d.products) {
+        const prod: Product = { id: p.id, slug: p.slug, storeId: p.store_id, title: p.title, description: p.description, categoryId: p.category_id, updatedAt: Number(p.updated_at_ms), brand: p.brand, attributes: (p.attributes ?? {}) as Product["attributes"], priceMinor: Number(p.price_minor), currency: p.currency, published: p.published, moderation: p.moderation as Moderation, moderationNote: p.moderation_note, dimensionsMm: (p.dimensions_mm ?? null) as Product["dimensionsMm"], sku: p.sku, lowStockAt: p.low_stock_at };
+        this.products.set(prod.id, prod);
+      }
+      for (const st of d.stock) this.o.inventory.restoreLine(st.product_id, st.on_hand, st.reserved);
+      for (const m of d.moves) this.stockMoves.push({ id: m.id, productId: m.product_id, storeId: m.store_id, at: Number(m.at_ms), kind: m.kind as StockMove["kind"], delta: m.delta, onHandAfter: m.on_hand_after, reason: m.reason });
+      for (const e of d.modEvents) this.modEvents.push({ id: e.id, productId: e.product_id, at: Number(e.at_ms), actor: e.actor, actorName: e.actor_name, decision: e.decision as ModerationEvent["decision"], note: e.note, from: e.from_state as Moderation });
+    }
     if (this.o.finance) {
       for (const p of await this.o.finance.list()) this.o.payments.restore(p);
       await this.ensureLedgerHydrated();
@@ -647,6 +728,13 @@ export class Marketplace {
           history: so.history.map((h) => ({ state: h.state as SellerOrderState, at: h.at, actor: h.actor, ...(h.note !== undefined ? { note: h.note } : {}) })),
         });
       }
+    }
+    for (const so of this.sellerOrders.values()) {
+      const status = this.reservationStatus(so.state);
+      so.reservationIds.forEach((id, i) => {
+        const line = so.lines[i];
+        if (line) this.o.inventory.restoreReservation({ id, variantId: line.productId, quantity: line.quantity, status });
+      });
     }
   }
 
@@ -738,9 +826,11 @@ export class Marketplace {
         if (e.type === "PAYMENT_CONFIRMED") {
           this.move(so, "PAYMENT_CONFIRMED", "SYSTEM", ["PROVIDER_REFERENCE"]);
           for (const r of so.reservationIds) this.o.inventory.confirm(r);
+          for (const l of so.lines) this.persistStock(l.productId);
         } else if (e.type === "PAYMENT_FAILED" || e.type === "PAYMENT_EXPIRED") {
           this.move(so, "EXPIRE", "SYSTEM", []);
           for (const r of so.reservationIds) this.o.inventory.release(r);
+          for (const l of so.lines) this.persistStock(l.productId);
           this.o.onCatalogChange?.(["catalog"]);
         }
       }
@@ -886,7 +976,10 @@ export class Marketplace {
   }
 
   private logStock(p: Product, kind: StockMove["kind"], delta: number, reason: string) {
-    this.stockMoves.push({ id: this.id("stk"), productId: p.id, storeId: p.storeId, at: this.o.now(), kind, delta, onHandAfter: this.o.inventory.onHand(p.id), reason });
+    const m: StockMove = { id: this.id("stk"), productId: p.id, storeId: p.storeId, at: this.o.now(), kind, delta, onHandAfter: this.o.inventory.onHand(p.id), reason };
+    this.stockMoves.push(m);
+    this.persistStock(p.id);
+    this.persistStockMove(m);
   }
 
   private createFor(store: Store, input: Record<string, unknown>): Result<ReturnType<Marketplace["ownView"]>> {
@@ -899,6 +992,7 @@ export class Marketplace {
     this.products.set(p.id, p);
     this.o.inventory.setOnHand(p.id, stock);
     this.logStock(p, "INITIAL", stock, "Stock initial à la création");
+    this.persistProduct(p);
     this.o.onCatalogChange?.(["catalog"]);
     return ok(this.ownView(p));
   }
@@ -936,8 +1030,9 @@ export class Marketplace {
     const contentChanged = parsed.value.title !== p.value.title || parsed.value.description !== p.value.description || parsed.value.priceMinor !== p.value.priceMinor;
     Object.assign(p.value, parsed.value);
     p.value.updatedAt = this.o.now();
-    this.o.onCatalogChange?.(["catalog"]);
     if (contentChanged && p.value.moderation === "APPROVED") p.value.moderation = "PENDING"; // une modification repasse en revue
+    this.persistProduct(p.value);
+    this.o.onCatalogChange?.(["catalog"]);
     return ok(this.ownView(p.value));
   }
 
@@ -1007,10 +1102,12 @@ export class Marketplace {
     if (!r.ok) return r;
     if (action === "reject") {
       for (const id of so.reservationIds) this.o.inventory.release(id);
+      for (const l of so.lines) this.persistStock(l.productId);
       this.move(so, "REFUND_STARTED", "SYSTEM", []);
       const order = this.orders.get(so.orderId)!;
       this.o.onAttention?.({ source: "PAYMENT", sourceId: `refund:${so.id}`, kind: "REFUND_DUE", detail: `Commande ${so.orderId} refusée par le vendeur : rembourser ${so.subtotalMinor + so.deliveryMinor} ${order.currency}`, orderId: so.orderId, amountMinor: so.subtotalMinor + so.deliveryMinor });
     }
+    this.background(this.persistOrder(so.orderId));
     return ok(this.sellerOrderView(so));
   }
 
@@ -1220,6 +1317,7 @@ export class Marketplace {
     if (address !== undefined) s.address = address!;
     if (pickupNote !== undefined) s.pickupNote = pickupNote!;
     if (city !== undefined) s.city = city!;
+    this.persistStore(s);
     this.o.onCatalogChange?.(["catalog"]);
     return ok({ store: s });
   }
@@ -1278,7 +1376,7 @@ export class Marketplace {
       if (!p || p.storeId !== st.value.id) { notFound++; continue; }
       const target = action === "publish";
       if (p.published === target) { unchanged++; continue; }
-      p.published = target; p.updatedAt = this.o.now(); changed++;
+      p.published = target; p.updatedAt = this.o.now(); changed++; this.persistProduct(p);
     }
     if (changed) this.o.onCatalogChange?.(["catalog"]);
     return ok({ changed, unchanged, notFound });
@@ -1341,6 +1439,7 @@ export class Marketplace {
     try { this.o.inventory.setOnHand(id, next); } catch { return fail("CONFLICT", "Impossible de descendre sous la quantité déjà réservée par des commandes en cours"); }
     this.logStock(p.value, "ADJUSTMENT", next - before, reason);
     p.value.updatedAt = this.o.now();
+    this.persistProduct(p.value);
     this.o.onCatalogChange?.(["catalog"]);
     return ok({ ...this.ownView(p.value) });
   }
@@ -1390,6 +1489,7 @@ export class Marketplace {
       });
     }
     if (so.state === "DELIVERED") await this.settle(so);
+    await this.persistOrder(so.orderId);
     return ok(this.sellerOrderView(so));
   }
 
@@ -1419,6 +1519,7 @@ export class Marketplace {
       });
     }
     if (so.state === "DELIVERED") await this.settle(so);
+    await this.persistOrder(so.orderId);
     return ok({ id: so.id, state: so.state });
   }
 
@@ -1689,6 +1790,8 @@ export class Marketplace {
     s.reviewNote = kind === "APPROVE" ? null : reason;
     const ev: StoreEvent = { id: this.id("sev"), storeId: s.id, at: this.o.now(), actor: user.id, actorName: user.name, kind, from, to: s.status, reason };
     this.storeEvents.push(ev);
+    this.persistStore(s);
+    this.persistStoreEvent(ev);
     this.record(user, `STORE_${kind}`, subject, { reason, before: { status: from }, after: { status: s.status } });
     this.o.onCatalogChange?.(["catalog"]);
     return ok(s);
@@ -1754,6 +1857,7 @@ export class Marketplace {
     // Une nouvelle catégorie hérite des attributs et capacités de son parent ; ses attributs propres se définissent dans la taxonomie.
     const c: CategoryDef = { id, name, parentId: parent?.id ?? null, order, active: true, attributes: [], capabilities: [], icon: parent?.icon ?? "box" };
     this.taxonomy.set(id, c);
+    this.persistCategory(c);
     this.record(user, "CATEGORY_CREATE", `category:${id}`, { reason: input.reason?.trim().slice(0, 300) ?? "", after: { name, parentId: c.parentId, order } });
     this.o.onCatalogChange?.(["catalog"]);
     return ok(c);
@@ -1787,6 +1891,7 @@ export class Marketplace {
     }
     if (next.name === before.name && next.active === before.active && next.order === before.order) return fail("INVALID_STATE", "Aucun changement");
     Object.assign(c, next);
+    this.persistCategory(c);
     this.record(user, "CATEGORY_UPDATE", subject, { reason, before, after: next });
     this.o.onCatalogChange?.(["catalog"]);
     return ok(c);
@@ -1815,7 +1920,10 @@ export class Marketplace {
     p.moderation = decision;
     p.updatedAt = this.o.now();
     p.moderationNote = reason || null;
-    this.modEvents.push({ id: this.id("mod"), productId: id, at: p.updatedAt, actor: user.id, actorName: user.name, decision, note: reason, from });
+    const ev = { id: this.id("mod"), productId: id, at: p.updatedAt, actor: user.id, actorName: user.name, decision, note: reason, from };
+    this.modEvents.push(ev);
+    this.persistProduct(p);
+    this.persistModerationEvent(ev);
     this.record(user, `PRODUCT_${decision}`, subject, { reason, before: { moderation: from }, after: { moderation: decision } });
     this.o.onCatalogChange?.(["catalog"]);
     return ok(p);
@@ -1974,6 +2082,12 @@ export class Marketplace {
   /** Vérification de permission exposée aux routes qui servent des données hors de cette classe (journal d'audit). */
   adminStaffCan(user: User, perm: Permission): Result<true> { return this.need(user, perm) ?? ok(true as const); }
 
+  /** Un compte de personnel existe-t-il déjà ? (amorçage du premier super administrateur, jamais en jeu d'essai). */
+  adminExists(): boolean {
+    for (const u of this.users.values()) if (u.role === "ADMIN") return true;
+    return false;
+  }
+
   // ── Accès du personnel
   adminStaff(user: User) {
     const d = this.need(user, "access.view"); if (d) return d;
@@ -2000,7 +2114,11 @@ export class Marketplace {
     const before = { staffRole: t.staffRole ?? null, disabled: t.disabled };
     if (nextRole) t.staffRole = nextRole; else delete t.staffRole;
     t.disabled = nextDisabled;
-    if (t.disabled) for (const [k, v] of [...this.sessions]) if (v.userId === t.id) this.sessions.delete(k);
+    if (t.disabled) {
+      for (const [k, v] of [...this.sessions]) if (v.userId === t.id) this.sessions.delete(k);
+      if (this.o.store) this.background(this.o.store.deleteSessionsOfUser(t.id));
+    }
+    this.persistUser(t);
     this.record(user, t.disabled && !before.disabled ? "STAFF_REVOKED" : !t.disabled && before.disabled ? "STAFF_RESTORED" : "STAFF_ROLE_CHANGED", subject, { reason, before, after: { staffRole: t.staffRole ?? null, disabled: t.disabled } });
     return ok({ id: t.id, staffRole: t.staffRole ?? null, disabled: t.disabled });
   }

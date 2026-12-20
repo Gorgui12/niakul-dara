@@ -3,8 +3,8 @@
 > Objectif du jalon : `docs/MISE-EN-PRODUCTION.md` → « Services branchés sur PostgreSQL
 > (paiements, expéditions, retours, litiges, cas) ». Aujourd'hui seuls le ledger, le journal
 > d'audit, le registre de remboursements et le verrou de reversement ont un équivalent persistant.
-> Ce document décrit l'architecture cible, les écarts de schéma, le phasage et les risques.
-> Il ne contient volontairement aucun changement de code.
+> Ce document décrit l'architecture cible, les écarts de schéma, le phasage et les risques,
+> ainsi que l'état réel du câblage déjà effectué.
 
 ## 1. Résumé exécutif
 
@@ -321,6 +321,14 @@ Câblage proposé dans `packages/api/src/main.ts` :
 3. `/health` étendu en `/ready` : vérifie la connexion base et la version de schéma.
 4. Migrations : soit au démarrage (`RUN_MIGRATIONS=1`, transaction par fichier, checksum), soit en
    étape de déploiement dédiée (recommandé pour ne pas migrer depuis chaque instance).
+
+## 7b. Amorçage admin, readiness et noyau boutique
+
+- `GET /ready` renvoie 200 seulement si la base répond et que `schema_migrations` est présente (503 sinon). À utiliser comme readiness probe.
+- Premier compte admin (production uniquement) : définir `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` et optionnellement `BOOTSTRAP_ADMIN_NAME` au premier démarrage. Le compte est créé une seule fois si aucun personnel n'existe, puis le mot de passe doit être retiré des variables d'environnement.
+- Migrations : exécuter `pnpm db:migrate` avec l'URL **directe** Neon (sans `-pooler`) avant le démarrage ; le runtime utilise l'URL poolée.
+- Noyau boutique (tranche 1) : `008_marketplace.sql` persiste utilisateurs, sessions, boutiques, catégories, produits, stock (y compris réservations), mouvements de stock, événements de modération et événements de boutique. Les réservations actives sont reconstruites depuis le graphe de commandes au démarrage. Les écritures restent best-effort avec `flush()` sur les mutations HTTP réussies ; ce modèle n'est pas acceptable pour l'argent (voir §1).
+- Tranches suivantes (expéditions, retours, litiges, cas) : repositories SQL présents mais non câblés à l'API.
 
 ## 8. Phasage (migration strangler)
 

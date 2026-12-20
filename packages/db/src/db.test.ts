@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { Ledger } from "@nakul/ledger";
 import { beforeEach, describe, expect, it } from "vitest";
-import { PgLedger, migrate } from "./index.js";
+import { PgLedger, PgMarketplaceRepository, migrate } from "./index.js";
 
 let db: PGlite;
 let pg: PgLedger;
@@ -27,6 +27,24 @@ describe("migrations", () => {
     expect(await migrate(db)).toEqual([]);
     await db.exec(`UPDATE schema_migrations SET checksum = 'x' WHERE name = '001_ledger.sql'`);
     await rejects(migrate(db), /modifiée après application/);
+  });
+});
+
+describe("marketplace (008)", () => {
+  it("persiste et relit une catégorie avec ses attributs, capacités et alias", async () => {
+    const repo = new PgMarketplaceRepository(db);
+    const category = {
+      id: "test-category", name: "Catégorie test", parentId: null, order: 7, active: true, icon: "box",
+      attributes: [{ key: "size", label: "Taille", type: "enum" as const, options: ["S", "M"] }],
+      capabilities: ["spatial_placement"], aliases: ["Essai", "Test"],
+    };
+    await repo.saveCategory(category);
+    await repo.saveCategory(category);
+    const loaded = await repo.loadAll();
+    expect(loaded.categories).toEqual([{
+      id: category.id, name: category.name, parent_id: null, sort_order: 7, active: true, icon: "box",
+      attributes: category.attributes, capabilities: category.capabilities, aliases: category.aliases,
+    }]);
   });
 });
 

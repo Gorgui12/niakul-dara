@@ -50,6 +50,18 @@ export class Inventory {
     this.stock.set(variantId, line);
   }
 
+  restoreLine(variantId: string, onHand: number, reserved: number): void {
+    if (!Number.isInteger(onHand) || !Number.isInteger(reserved) || onHand < 0 || reserved < 0 || reserved > onHand) {
+      throw new InventoryError("INVALID_QUANTITY", `Stock invalide : ${onHand}/${reserved}`);
+    }
+    this.stock.set(variantId, { onHand, reserved });
+  }
+
+  restoreReservation(r: Reservation): void {
+    if (!this.stock.has(r.variantId)) this.stock.set(r.variantId, { onHand: 0, reserved: 0 });
+    this.reservations.set(r.id, { ...r });
+  }
+
   available(variantId: string): number {
     const line = this.stock.get(variantId);
     return line ? line.onHand - line.reserved : 0;

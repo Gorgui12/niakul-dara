@@ -14,6 +14,8 @@ export interface AppDeps {
   payments: PaymentService;
   /** Source des anomalies de paiement (défaut : cache mémoire ; PostgreSQL : port durable). */
   paymentAnomalies?: () => readonly Anomaly[] | Promise<readonly Anomaly[]>;
+  /** Rapport de préparation production : connexion base + nombre de migrations appliquées. Absent : `/ready` signale mémoire. */
+  ready?: () => Promise<{ database: boolean; schemaMigrations: number }>;
   paymentProvider: PaymentProvider;
   shipments: ShipmentService;
   ops: OperationsCenter;
@@ -103,6 +105,17 @@ export function createApp(deps: AppDeps) {
       if (r) return r;
     }
     if (path === "/health") return method === "GET" ? json(200, { status: "ok" }) : err(405, "METHOD_NOT_ALLOWED", "GET uniquement");
+    if (path === "/ready") {
+      if (method !== "GET") return err(405, "METHOD_NOT_ALLOWED", "GET uniquement");
+      if (!deps.ready) return json(200, { status: "ok", database: null, schemaMigrations: null });
+      try {
+        const r = await deps.ready();
+        return r.database ? json(200, { status: "ok", database: true, schemaMigrations: r.schemaMigrations })
+          : json(503, { status: "degraded", error: { code: "DATABASE_UNAVAILABLE", message: "Base injoignable" } });
+      } catch {
+        return err(503, "DATABASE_UNAVAILABLE", "Base injoignable");
+      }
+    }
 
     // --- Webhooks : toujours acquittés une fois traités (le rejeu est sans effet), refusés si signature invalide.
     if (path === "/webhooks/payments" || path === "/webhooks/carrier") {

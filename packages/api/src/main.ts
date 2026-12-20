@@ -22,10 +22,14 @@ function paymentProviderFor(cfg: ServerConfig): PaymentProvider {
 }
 
 /** Services injectés quand la persistance durable est active (sinon `buildApp` crée les services mémoire). */
+import type { MarketplaceStorePort } from "@nakul/marketplace";
+
 export interface InjectedServices {
   payments: PaymentService;
   finance?: PaymentPort;
   orders?: OrderStorePort;
+  marketStore?: MarketplaceStorePort;
+  ready?: () => Promise<{ database: boolean; schemaMigrations: number }>;
 }
 
 /** Assemble l'application. Séparé de `main` pour que les tests d'API démarrent la même chose que le vrai serveur. */
@@ -54,6 +58,7 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
     now, inventory, payments,
     ...(injected?.finance ? { finance: injected.finance } : {}),
     ...(injected?.orders ? { orders: injected.orders } : {}),
+    ...(injected?.marketStore ? { store: injected.marketStore } : {}),
     commissionBps: country.defaultCommissionBps,
     commissionRule: { id: `country:${country.country}`, version: 1, effectiveFrom: 0, rateBps: country.defaultCommissionBps, fixedMinor: 0, currency: country.currency.code, basis: "ITEM_SUBTOTAL", scope: {} },
     deliveryFeeMinor: 2000, currency: country.currency.code, paymentTtlMinutes: 15,
@@ -115,6 +120,7 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
     tokenSecret: cfg.tokenSecret, now,
     limits: { webhooks: new RateLimiter(100, 50, now), ops: new RateLimiter(30, 5, now) },
     ...(log ? { log } : {}),
+    ...(injected?.ready ? { ready: injected.ready } : {}),
     shop: {
       market, payments, delivery: { service: delivery, sync }, now, allowedOrigins: cfg.allowedOrigins, secureCookies: cfg.production, sessionTtlMs: 7 * 24 * 3_600_000,
       ...(injected?.finance ? { finance: injected.finance } : {}),
@@ -155,11 +161,27 @@ export async function buildAppAsync(cfg: ServerConfig, now: () => number = () =>
     provider,
     pool: { max: cfg.databasePoolMax },
   });
+  const ready = async () => {
+    try {
+      await core.db.query("SELECT 1");
+    } catch {
+      return { database: false, schemaMigrations: 0 };
+    }
+    try {
+      const m = await core.db.query<{ n: string }>("SELECT count(*)::text AS n FROM schema_migrations");
+      return { database: true, schemaMigrations: Number(m.rows[0]?.n ?? 0) };
+    } catch {
+      // Table des migrations absente : aucune migration n'a jamais été appliquée.
+      return { database: false, schemaMigrations: 0 };
+    }
+  };
   try {
     const built = buildApp(cfg, now, log, {
       payments: new PaymentService(new Ledger(), provider),
       finance: core.paymentPort,
       orders: core.orders,
+      marketStore: core.marketplace,
+      ready,
     });
     await built.market.hydrate();
     return { ...built, close: core.close };
@@ -174,11 +196,33 @@ export async function buildAppAsync(cfg: ServerConfig, now: () => number = () =>
  * En production, `loadConfig` impose un prestataire de paiement réel (UnitechPay) ; le factice est refusé.
  * La logistique repose sur l'application livreur interne (l'automatisation La Poste est reportée en v2).
  */
+/**
+ * Amorçage du premier super administrateur (production uniquement, un seul compte : le reste passe par
+ * la gestion des accès une fois connecté). Ignoré dès qu'un compte de personnel existe ; les variables
+ * nomment les champs, jamais les valeurs, dans les messages.
+ */
+async function bootstrapFirstAdmin(built: Awaited<ReturnType<typeof buildAppAsync>>, cfg: ServerConfig, env: Record<string, string | undefined>) {
+  const email = (env["BOOTSTRAP_ADMIN_EMAIL"] ?? "").trim().toLowerCase();
+  const password = env["BOOTSTRAP_ADMIN_PASSWORD"] ?? "";
+  const name = (env["BOOTSTRAP_ADMIN_NAME"] ?? "Administrateur initial").trim() || "Administrateur initial";
+  const log = (fields: Record<string, unknown>) => console.log(JSON.stringify({ t: new Date().toISOString(), event: "ADMIN_BOOTSTRAP", ...fields }));
+  if (!email && !password) return;
+  if (!cfg.production) { log({ warning: "ignored_outside_production" }); return; }
+  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("Configuration invalide : BOOTSTRAP_ADMIN_EMAIL (adresse e-mail valide)");
+  if (password.length < 8 || password.length > 200) throw new Error("Configuration invalide : BOOTSTRAP_ADMIN_PASSWORD (8 caractères minimum)");
+  if (built.market.adminExists()) { log({ warning: "ignored_staff_exists" }); return; }
+  const u = built.market.createUser(email, password, name, "ADMIN", "SUPER_ADMIN");
+  await built.market.flush();
+  built.ops.audit.append(Date.now(), "system", "ADMIN_BOOTSTRAP", `staff:${u.id}`, email);
+  log({ ok: true, id: u.id });
+}
+
 export async function main(env: Record<string, string | undefined> = process.env) {
   const cfg = loadConfig(env);
   const built = await buildAppAsync(cfg, () => Date.now(), (e) => console.log(JSON.stringify({ t: new Date().toISOString(), ...e })));
+  await bootstrapFirstAdmin(built, cfg, env);
   const server = await built.app.listen(cfg.port);
   setInterval(() => { void built.market.sweep(); }, 30_000).unref();
-  console.log(JSON.stringify({ t: new Date().toISOString(), msg: "listening", port: cfg.port, devMode: cfg.devMode }));
+  console.log(JSON.stringify({ t: new Date().toISOString(), msg: "listening", port: cfg.port, devMode: cfg.devMode, persistence: cfg.persistence }));
   return server;
 }

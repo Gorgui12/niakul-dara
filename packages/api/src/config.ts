@@ -78,6 +78,11 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
   if (env["NODE_ENV"] === "production" && paymentProvider === "fake") {
     problems.push("PAYMENT_PROVIDER=fake interdit en production (configurez unitechpay)");
   }
+  // La mémoire ne survit à aucun redémarrage ni aucune seconde instance : les services porteurs d'argent
+  // exigent PostgreSQL en production (même logique que le refus du prestataire factice).
+  if (env["NODE_ENV"] === "production" && persistence === "memory") {
+    problems.push("PERSISTENCE=memory interdit en production (configurez postgres avec DATABASE_URL)");
+  }
 
   const storefrontUrl = (env["STOREFRONT_URL"] ?? "http://localhost:5173").trim();
   if (!/^https?:\/\//.test(storefrontUrl)) problems.push("STOREFRONT_URL (URL http(s))");
