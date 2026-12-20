@@ -1,6 +1,9 @@
 import { PGlite } from "@electric-sql/pglite";
 import { Ledger } from "@nakul/ledger";
+import { FakeProvider, PaymentService } from "@nakul/payments";
 import { beforeEach, describe, expect, it } from "vitest";
+import { Inventory } from "../../inventory/src/index.js";
+import { Marketplace } from "../../marketplace/src/index.js";
 import { PgLedger, PgMarketplaceRepository, migrate } from "./index.js";
 
 let db: PGlite;
@@ -45,6 +48,25 @@ describe("marketplace (008)", () => {
       id: category.id, name: category.name, parent_id: null, sort_order: 7, active: true, icon: "box",
       attributes: category.attributes, capabilities: category.capabilities, aliases: category.aliases,
     }]);
+  });
+
+  it("amorce la taxonomie en insérant les parents avant leurs enfants", async () => {
+    const m = new Marketplace({
+      now: () => 1_000_000,
+      inventory: new Inventory(),
+      payments: new PaymentService(new Ledger(), new FakeProvider("s")),
+      store: new PgMarketplaceRepository(db),
+      commissionBps: 1000,
+      deliveryFeeMinor: 2000,
+      currency: "XOF",
+      paymentTtlMinutes: 15,
+      sessionTtlMs: 3_600_000,
+      providerPrefix: "fake",
+    });
+    await m.hydrate();
+    const rows = await db.query<{ id: string }>("SELECT id FROM marketplace_categories");
+    expect(rows.rows.length).toBeGreaterThan(10);
+    expect(rows.rows.some((r) => r.id === "smartphones")).toBe(true);
   });
 });
 

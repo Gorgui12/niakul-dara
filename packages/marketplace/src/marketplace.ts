@@ -695,9 +695,13 @@ export class Marketplace {
         attributes: parseAttrs(c.attributes) as AttributeDef[], capabilities: c.capabilities as Capability[], aliases: c.aliases,
       });
       for (const c of DEFAULT_TAXONOMY) if (!categories.has(c.id)) categories.set(c.id, { ...c });
+      const persisted = new Set(d.categories.map((c) => c.id));
       this.taxonomy.clear();
       for (const c of categories.values()) this.taxonomy.set(c.id, c);
-      if (d.categories.length === 0) await Promise.all([...this.taxonomy.values()].map((c) => this.o.store!.saveCategory({ ...c, aliases: c.aliases ?? [] })));
+      for (const c of categories.values()) {
+        if (persisted.has(c.id)) continue;
+        await this.o.store!.saveCategory({ ...c, aliases: c.aliases ?? [] });
+      }
       for (const s of d.stores) this.stores.set(s.id, { id: s.id, slug: s.slug, ownerId: s.owner_id, name: s.name, city: s.city, status: s.status as StoreStatus, phone: s.phone, description: s.description, address: s.address, pickupNote: s.pickup_note, createdAt: Number(s.created_at_ms), reviewNote: s.review_note });
       for (const e of d.storeEvents) this.storeEvents.push({ id: e.id, storeId: e.store_id, at: Number(e.at_ms), actor: e.actor, actorName: e.actor_name, kind: e.kind as StoreEvent["kind"], from: e.from_status as StoreStatus, to: e.to_status as StoreStatus, reason: e.reason });
       for (const p of d.products) {
