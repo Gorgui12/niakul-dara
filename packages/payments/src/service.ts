@@ -1,4 +1,5 @@
 import { Ledger } from "@nakul/ledger";
+import { receiveNotification } from "./notification.js";
 import { type PaymentState, nextPaymentState, wasCaptured } from "./payment.js";
 import { type PaymentProvider, type ProviderEvent, ProviderError } from "./provider.js";
 
@@ -161,6 +162,10 @@ export class PaymentService {
 
   anomalies(): readonly Anomaly[] {
     return this.anomalyList;
+  }
+
+  async handleNotification(rawBody: string, signature: string | undefined): Promise<WebhookOutcome> {
+    return receiveNotification(this, this.provider, rawBody, signature);
   }
 
   /** Point d'entrée des webhooks : vérifie la signature, dédoublonne, applique. */

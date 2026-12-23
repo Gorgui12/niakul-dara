@@ -1,60 +1,64 @@
-# UnitechPay : Wave et Orange Money
+# UnitechPay : page de paiement, Wave, Orange Money et autres pays
 
-Prestataire d'encaissement retenu pour le lancement au Sénégal. Il agrège **Wave** et **Orange Money**.
-Le code vit dans `packages/payments/src/providers/unitechpay.ts`.
+Prestataire d'encaissement retenu : **https://api.unitech.sn/api**. Le code vit dans
+`packages/payments/src/providers/unitechpay.ts`.
 
-## Flux
+## Mode par défaut : page de paiement hébergée (`create_checkout`)
 
-1. L'acheteur valide la commande. `Marketplace.checkout` crée le paiement (état `PENDING`) de façon synchrone.
-2. `createPaymentInitiation` (dans `packages/api/src/payment-runtime.ts`) appelle `initiatePayment` :
-   `POST {UNITECHPAY_BASE_URL}?action=create_wave_payment` avec le montant, la devise, le téléphone, la description
-   et les URLs de retour.
-3. La réponse fournit un `transaction_id` et une `payment_url`. `PaymentService.bindInitiation` remplace la référence
-   provisoire par le `transaction_id` et enregistre l'URL.
-4. L'API renvoie `paymentUrl` ; la boutique redirige l'acheteur vers la page Wave/Orange Money.
-5. UnitechPay notifie `/webhooks/payments`. `verifyAndParse` vérifie la signature HMAC puis traduit l'événement.
-6. Filet de sécurité : au retour de l'acheteur, `GET /api/v1/orders/:id` interroge `?action=transactions` et
-   applique un éventuel succès manqué. Le webhook reste la voie nominale.
+Aucune interface de paiement à développer : un seul appel `POST ?action=create_checkout` avec le montant,
+`order_reference`, `success_url`, `cancel_url` et les informations client crée une page UnitechPay où l'acheteur
+choisit son pays (SN, CI, TG, BF, BJ), son opérateur (Wave, Orange Money, MTN MoMo, Moov Money, T-Money), saisit
+son numéro et valide (OTP, QR code et erreurs gérés par UnitechPay).
 
-## Signature des webhooks
+1. `POST /api/v1/orders` crée la commande et son paiement (`PENDING`) puis appelle `create_checkout` via
+   `createPaymentInitiation` (`packages/api/src/payment-runtime.ts`).
+2. La réponse fournit `checkout_id` et `checkout_url` ; `PaymentService.bindInitiation` rattache `checkout_id`
+   au paiement et l'API renvoie `paymentUrl` à la boutique, qui redirige l'acheteur.
+3. UnitechPay notifie `POST /webhooks/payments` (`payment_updated`, `status: completed`), puis redirige le client
+   vers `success_url` avec `checkout_id`, `order_reference`, `transaction_reference`, `status`.
+4. Au retour, `GET /api/v1/orders/:id` interroge `?action=checkout&checkout_id=…` si le webhook s'est perdu.
 
-- Chaîne canonique signée : `event|reference|amount|status|signed_at`, HMAC-SHA256 avec `UNITECHPAY_API_KEY`.
-- La signature arrive dans le corps JSON (`signature`), pas dans un en-tête.
-- Le montant est couvert par la signature : il est fiable.
-- Le `transaction_id` n'est **pas** couvert ; on s'appuie sur le HMAC lié au corps et `fetchStatus` pour confirmer.
+Le mode `UNITECHPAY_MODE=direct` conserve l'ancien flux `create_wave_payment` (numéro obligatoire, Wave Sénégal).
 
-## Événements
+## Vérification des notifications (double contrôle)
 
-| `event` UnitechPay | Effet |
-|---|---|
-| `payment_completed` | `payment.succeeded` |
-| `payment_failed` | `payment.failed` |
-| `payment_expired` | `payment.failed` |
-| inconnu | rejeté (`MALFORMED_EVENT`) |
+- Signature HMAC-SHA256 avec `UNITECHPAY_API_KEY` : en-tête `X-UnitechPay-Signature` (HMAC du corps brut) **ou**
+  chaîne canonique du corps `event|reference|amount|status|signed_at` (méthode 2, derrière CDN). Seuls les champs
+  couverts par la signature sont utilisés (montant, statut, référence).
+- `requiresApiConfirmation = true` : avant d'appliquer un événement, `receiveNotification` interroge
+  `?action=checkout&checkout_id=…` (ou `?action=transaction` / `?action=transactions`) et vérifie l'état réel,
+  le montant et la devise (même principe que la double vérification PayDunya de `tekalis-corrige`).
+  Une notification non confirmée ouvre une anomalie `NOTIFICATION_NOT_CONFIRMED` sans créditer la commande.
+- Dédoublonnage par `providerEventId` (`checkout_id-event-status-signed_at`), stocké en base (`provider_events`).
+
+Événements pris en charge : `payment_updated`, `payment_completed` (`status: completed` → succès ;
+`failed`/`expired`/`cancelled` → échec), `payment_failed`, `payment_expired`. Les statuts non terminaux
+(`pending`) sont ignorés sans effet.
+
+## Enregistrement automatique du webhook
+
+Si `UNITECHPAY_WEBHOOK_URL` est définie (URL HTTPS publique de l'API, ex. `https://api.monsite.sn/webhooks/payments`),
+le démarrage appelle `POST ?action=configure_webhook`. Un échec est journalisé sans empêcher le lancement : l'URL
+peut aussi être configurée dans le tableau de bord UnitechPay (Paramètres → Webhooks / application).
 
 ## Variables d'environnement
 
 ```dotenv
 PAYMENT_PROVIDER=unitechpay   # obligatoire en production
-UNITECHPAY_API_KEY=...        # clé API + secret de signature
-UNITECHPAY_BASE_URL=https://api.unitech.sn/api.php
+UNITECHPAY_API_KEY=sk_test_…  # clé API + secret de signature (sk_test_… en sandbox)
+UNITECHPAY_BASE_URL=https://api.unitech.sn/api
+UNITECHPAY_MODE=checkout      # checkout (défaut) ou direct
+UNITECHPAY_FEES_PAYER=merchant # merchant (défaut) ou customer
+UNITECHPAY_WEBHOOK_URL=https://api.monsite.sn/webhooks/payments
 PAYMENT_CURRENCY=XOF
-STOREFRONT_URL=https://...    # retour acheteur après paiement
+STOREFRONT_URL=https://monsite.sn
 ```
 
-En production, `PAYMENT_PROVIDER=fake` est refusé au démarrage. En développement, laissez `fake` et `DEV_MODE=1`
-pour le paiement simulé (`/dev/payments/:id/simulate`).
-
-## Points à revérifier en sandbox (hypothèses)
-
-- Libellés exacts de `status` renvoyés par `?action=transactions` (mapping tolérant : `completed`/`success`,
-  `pending`/`processing`, tout le reste = échec).
-- Filtrage/paramétrage de la requête `transactions` (aujourd'hui la liste complète est parcourue par `transaction_id`).
-- Présence systématique de `amount` et `currency` sur une transaction réussie ; sinon l'état reste `PENDING` (on ne
-  confirme jamais un succès sans montant).
-- Ordre et unicité des notifications ; le dédoublonnage repose sur `providerEventId = transaction_id-event`.
+En production, `PAYMENT_PROVIDER=fake` et `PERSISTENCE=memory` sont refusés au démarrage. En développement,
+`PAYMENT_PROVIDER=fake` + `DEV_MODE=1` active le paiement simulé (`/dev/payments/:id/simulate`).
 
 ## Tests
 
-`packages/payments/src/providers/unitechpay.test.ts` couvre l'initiation, la signature (valide/altérée), les
-événements et l'interrogation des transactions, sans appel réseau réel (fetch injecté).
+`packages/payments/src/providers/unitechpay.test.ts` couvre `create_checkout`, `create_wave_payment`,
+`configure_webhook`, les deux méthodes de signature (avec tentatives de falsification), les événements
+`payment_updated` / `payment_completed` et les interrogations `checkout` / `transactions` (fetch injecté).

@@ -1,6 +1,7 @@
 import type { DisputeConfig, ReturnConfig } from "@nakul/aftersales";
 import type { CarrierProvider, ShipmentServiceOptions } from "@nakul/fulfillment";
 import type { OpsConfig } from "@nakul/operations";
+import { PgOperationsCenter } from "./pg-operations.js";
 import type { PaymentProvider } from "@nakul/payments";
 import { migrate } from "./migrate.js";
 import { createPgDatabase, type PgDatabaseOptions } from "./pg-database.js";
@@ -33,12 +34,14 @@ export interface OpenPostgresCoreInput {
   url: string;
   provider: PaymentProvider;
   pool?: PgDatabaseOptions;
+  now?: () => number;
+  ops?: OpsConfig;
 }
 
 /**
- * Ouvre PostgreSQL et ne compose que le noyau de la verticale boutique (ledger, paiements, commandes).
- * Utile à l'API tant que catalogue/logistique restent en mémoire : évite d'instancier des services
- * (retours, litiges, expéditions) qui ne sont pas encore branchés côté HTTP.
+ * Ouvre PostgreSQL et compose le noyau de la verticale boutique (ledger, paiements, commandes)
+ * ainsi que le centre d'opérations. Utile à l'API tant que logistique, retours et litiges restent
+ * en mémoire : évite d'instancier des services non branchés côté HTTP.
  */
 export async function openPostgresCore(input: OpenPostgresCoreInput) {
   const db = createPgDatabase(input.url, input.pool);
@@ -53,6 +56,7 @@ export async function openPostgresCore(input: OpenPostgresCoreInput) {
       marketplace: new PgMarketplaceRepository(db),
       ledgerPort: new PgLedgerPort(ledger),
       paymentPort: new PgPaymentPort(payments),
+      ops: new PgOperationsCenter(db, input.now ?? Date.now, input.ops),
       close: () => db.close(),
     };
   } catch (error) {

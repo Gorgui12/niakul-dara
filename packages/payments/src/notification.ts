@@ -1,5 +1,10 @@
-import { type PaymentProvider, ProviderError } from "./provider.js";
-import type { PaymentService, WebhookOutcome } from "./service.js";
+import { type PaymentProvider, type ProviderEvent, ProviderError } from "./provider.js";
+import type { WebhookOutcome } from "./service.js";
+
+export interface NotificationHandler {
+  handleWebhook(rawBody: string, signature: string | undefined): WebhookOutcome | Promise<WebhookOutcome>;
+  flagUnconfirmed(event: ProviderEvent, detail: string): WebhookOutcome | Promise<WebhookOutcome>;
+}
 
 /**
  * Point d'entrée recommandé pour toute notification de prestataire.
@@ -10,7 +15,7 @@ import type { PaymentService, WebhookOutcome } from "./service.js";
  *   Remboursements et contestations ne sont pas vérifiables par ce moyen : ils partent en revue humaine.
  */
 export async function receiveNotification(
-  service: PaymentService,
+  service: NotificationHandler,
   provider: PaymentProvider,
   rawBody: string,
   signature: string | undefined,

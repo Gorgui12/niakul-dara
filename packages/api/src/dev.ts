@@ -20,6 +20,14 @@ const env = {
   ...(process.env["PERSISTENCE"] ? { PERSISTENCE: process.env["PERSISTENCE"] } : {}),
   ...(process.env["DATABASE_URL"] ? { DATABASE_URL: process.env["DATABASE_URL"] } : {}),
   ...(process.env["DATABASE_POOL_MAX"] ? { DATABASE_POOL_MAX: process.env["DATABASE_POOL_MAX"] } : {}),
+  ...(process.env["PAYMENT_PROVIDER"] ? { PAYMENT_PROVIDER: process.env["PAYMENT_PROVIDER"] } : {}),
+  ...(process.env["UNITECHPAY_API_KEY"] ? { UNITECHPAY_API_KEY: process.env["UNITECHPAY_API_KEY"] } : {}),
+  ...(process.env["UNITECHPAY_BASE_URL"] ? { UNITECHPAY_BASE_URL: process.env["UNITECHPAY_BASE_URL"] } : {}),
+  ...(process.env["UNITECHPAY_MODE"] ? { UNITECHPAY_MODE: process.env["UNITECHPAY_MODE"] } : {}),
+  ...(process.env["UNITECHPAY_FEES_PAYER"] ? { UNITECHPAY_FEES_PAYER: process.env["UNITECHPAY_FEES_PAYER"] } : {}),
+  ...(process.env["UNITECHPAY_WEBHOOK_URL"] ? { UNITECHPAY_WEBHOOK_URL: process.env["UNITECHPAY_WEBHOOK_URL"] } : {}),
+  ...(process.env["PAYMENT_CURRENCY"] ? { PAYMENT_CURRENCY: process.env["PAYMENT_CURRENCY"] } : {}),
+  ...(process.env["STOREFRONT_URL"] ? { STOREFRONT_URL: process.env["STOREFRONT_URL"] } : {}),
 };
 await main(env);
 const exp = Date.now() + 8 * 3_600_000;

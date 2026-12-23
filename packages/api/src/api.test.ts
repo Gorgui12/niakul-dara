@@ -229,7 +229,21 @@ describe("configuration", () => {
     expect(loadConfig(ok)).toMatchObject({ port: 8080, production: false, paymentProvider: "fake", unitechPay: null });
     const prod = loadConfig({ ...ok, NODE_ENV: "production", PERSISTENCE: "postgres", DATABASE_URL: "postgres://u:p@localhost:5432/db", PAYMENT_PROVIDER: "unitechpay", UNITECHPAY_API_KEY: "u".repeat(16) });
     expect(prod).toMatchObject({ production: true, paymentProvider: "unitechpay" });
-    expect(prod.unitechPay?.apiKey).toBe("u".repeat(16));
+    expect(prod.unitechPay).toMatchObject({
+      apiKey: "u".repeat(16),
+      baseUrl: "https://api.unitech.sn/api",
+      mode: "checkout",
+      feesPayer: "merchant",
+      webhookUrl: null,
+    });
+  });
+  it("valide le mode, le payeur des frais et l'URL de webhook UnitechPay", () => {
+    const base = { ...ok, PAYMENT_PROVIDER: "unitechpay", UNITECHPAY_API_KEY: "sk_test_" + "u".repeat(16) };
+    expect(loadConfig({ ...base, UNITECHPAY_MODE: "direct", UNITECHPAY_FEES_PAYER: "customer", UNITECHPAY_WEBHOOK_URL: "https://api.test/webhooks/payments" }).unitechPay)
+      .toMatchObject({ mode: "direct", feesPayer: "customer", webhookUrl: "https://api.test/webhooks/payments" });
+    expect(() => loadConfig({ ...base, UNITECHPAY_MODE: "autre" })).toThrow(/UNITECHPAY_MODE/);
+    expect(() => loadConfig({ ...base, UNITECHPAY_FEES_PAYER: "autre" })).toThrow(/UNITECHPAY_FEES_PAYER/);
+    expect(() => loadConfig({ ...base, UNITECHPAY_WEBHOOK_URL: "http://api.test/webhooks/payments" })).toThrow(/UNITECHPAY_WEBHOOK_URL/);
   });
   it("échoue vite sur variable manquante, secret faible, port invalide, secrets identiques, sans révéler les valeurs", () => {
     expect(() => loadConfig({})).toThrow(/TOKEN_SECRET.*PSP_WEBHOOK_SECRET.*CARRIER_WEBHOOK_SECRET/);

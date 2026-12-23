@@ -10,8 +10,9 @@ Cochez chaque point. Tant qu'un point bloquant est ouvert, le serveur refuse de 
 - [ ] CGV/CGU plateforme et contrat vendeur validés.
 
 ## Bloquants techniques
-- [ ] Services branchés sur PostgreSQL (paiements, expéditions, retours, litiges, cas). Aujourd'hui seuls le ledger,
-      le journal d'audit, le registre de remboursements et le verrou de reversement ont un équivalent persistant.
+- [ ] Services branchés sur PostgreSQL : ledger, paiements, commandes, noyau boutique et cas/audit sont câblés ;
+      restent les expéditions, retours et litiges. Le registre de remboursements et le verrou de reversement ont
+      un équivalent persistant, mais ne sont pas encore branchés aux endpoints concernés.
 - [ ] Hébergement et base managée (sauvegardes quotidiennes, restauration testée, chiffrement au repos, région choisie
       selon la protection des données).
 - [ ] Gestion des secrets (coffre, pas de fichiers `.env` en production), rotation prévue.
@@ -35,7 +36,10 @@ Cochez chaque point. Tant qu'un point bloquant est ouvert, le serveur refuse de 
 ## Configuration d'encaissement
 - `PAYMENT_PROVIDER=unitechpay` (le défaut `fake` est refusé en production).
 - `UNITECHPAY_API_KEY` : clé API, sert aussi de secret de signature des webhooks.
-- `UNITECHPAY_BASE_URL` : `https://api.unitech.sn/api.php` (surchargeable pour un sandbox).
+- `UNITECHPAY_BASE_URL` : `https://api.unitech.sn/api` ; `UNITECHPAY_MODE=checkout` (page de paiement hébergée),
+  `UNITECHPAY_FEES_PAYER=merchant`.
+- `UNITECHPAY_WEBHOOK_URL` : URL HTTPS publique de `/webhooks/payments` ; enregistrée via `configure_webhook`
+  au démarrage, ou configurée manuellement dans le tableau de bord UnitechPay.
 - `PAYMENT_CURRENCY=XOF` et `STOREFRONT_URL` (URL publique de retour après paiement).
 - Wave et Orange Money sont alors exposés par `/api/v1/config` (`paymentMethods`).
 

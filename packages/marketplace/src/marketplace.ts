@@ -754,8 +754,8 @@ export class Marketplace {
    */
   async handlePaymentWebhook(rawBody: string, signature: string | undefined): Promise<WebhookOutcome> {
     const outcome = this.o.finance
-      ? await this.o.finance.handleWebhook(rawBody, signature)
-      : this.o.payments.handleWebhook(rawBody, signature);
+      ? await (this.o.finance.handleNotification?.(rawBody, signature) ?? this.o.finance.handleWebhook(rawBody, signature))
+      : await this.o.payments.handleNotification(rawBody, signature);
     if (outcome.status !== "APPLIED") return outcome;
     await this.ensureLedgerHydrated();
     await this.syncEffects(outcome.effects);

@@ -8,6 +8,7 @@ import {
   type PaymentProvider,
   type ProviderEvent,
   ProviderError,
+  receiveNotification,
   type WebhookOutcome,
   nextPaymentState,
   wasCaptured,
@@ -150,6 +151,10 @@ export class PgPaymentService {
       throw e;
     }
     return withTransaction(this.db, (tx) => this.process(tx, event));
+  }
+
+  handleNotification(rawBody: string, signature: string | undefined): Promise<WebhookOutcome> {
+    return receiveNotification(this, this.provider, rawBody, signature);
   }
 
   private async process(tx: Db, event: ProviderEvent, status = "PROCESSED"): Promise<WebhookOutcome> {

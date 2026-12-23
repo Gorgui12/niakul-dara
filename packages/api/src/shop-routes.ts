@@ -35,10 +35,12 @@ export interface ShopDeps {
   /** Moyens de paiement réellement configurés (vide tant qu'aucun prestataire réel n'est branché). */
   paymentMethods: Array<{ id: string; label: string }>;
   applyEffects: (e: Parameters<Marketplace["applyEffects"]>[0]) => void;
+  /** Écritures différées du centre d'opérations (ingestion d'anomalies, audit), synchronisées avec `market.flush()`. */
+  flushOps?: () => Promise<void>;
   /** Journal d'audit chaîné (lecture et vérification d'intégrité). */
-  audit?: { list(f: { actor?: string; action?: string; subject?: string; limit?: number; offset?: number }): unknown };
+  audit?: { list(f: { actor?: string; action?: string; subject?: string; limit?: number; offset?: number }): unknown | Promise<unknown> };
   /** Résumé du centre de cas pour l'opérateur courant (null s'il ne traite pas de cas). */
-  opsSummary?: (u: User) => { open: number; overdue: number } | null;
+  opsSummary?: (u: User) => { open: number; overdue: number } | null | Promise<{ open: number; overdue: number } | null>;
 }
 
 const STATUS = { INVALID_INPUT: 400, UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409, OUT_OF_STOCK: 409, INVALID_STATE: 409, STORE_NOT_APPROVED: 403 } as const;
@@ -81,7 +83,12 @@ const cookieHeader = (d: ShopDeps, token: string, maxAgeS: number) =>
 export async function shopRoute(req: RequestInfo, d: ShopDeps): Promise<ApiResponse | null> {
   const response = await shopRouteInner(req, d);
   if (!response || req.method === "GET" || req.method === "OPTIONS" || response.status >= 400) return response;
-  try { await d.market.flush(); } catch { return json(500, { error: { code: "PERSISTENCE_ERROR", message: "Échec de la persistance" } }, corsHeaders(req, d)); }
+  try {
+    await d.market.flush();
+    await d.flushOps?.();
+  } catch {
+    return json(500, { error: { code: "PERSISTENCE_ERROR", message: "Échec de la persistance" } }, corsHeaders(req, d));
+  }
   return response;
 }
 
@@ -285,7 +292,7 @@ async function shopRouteInner(req: RequestInfo, d: ShopDeps): Promise<ApiRespons
     if (route === "GET /api/v1/admin/summary") {
       const r = M.adminSummary(u, pick({ from: num(q["from"]), to: num(q["to"]) }));
       if (!r.ok) return done(fromResult(r));
-      return done(json(200, { ...r.value, cases: d.opsSummary?.(u) ?? null }));
+      return done(json(200, { ...r.value, cases: (await d.opsSummary?.(u)) ?? null }));
     }
     // Vendeurs
     if (route === "GET /api/v1/admin/sellers") return done(fromResult(M.adminSellers(u, pick({ q: q["q"]?.slice(0, 100), status: q["status"], sort: q["sort"], ...lim }))));
@@ -327,7 +334,7 @@ async function shopRouteInner(req: RequestInfo, d: ShopDeps): Promise<ApiRespons
       const x = M.adminStaffCan(u, "audit.view");
       if (!x.ok) return done(fromResult(x));
       if (!d.audit) return done(err(404, "NOT_FOUND", "Journal indisponible"));
-      return done(json(200, d.audit.list(pick({ actor: q["actor"], action: q["action"], subject: q["subject"], ...lim }))));
+      return done(json(200, await d.audit.list(pick({ actor: q["actor"], action: q["action"], subject: q["subject"], ...lim }))));
     }
     // Rapprochement prestataire (relevé fourni manuellement : aucun appel PSP)
     if (route === "GET /api/v1/admin/reconciliation") return done(fromResult(M.adminReconciliation(u, lim)));

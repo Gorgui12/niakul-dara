@@ -15,6 +15,7 @@ export interface PaymentPort {
   bindInitiation(paymentId: string, providerReference: string, paymentUrl: string): Promise<void>;
   anomalies(): Promise<readonly Anomaly[]>;
   handleWebhook(rawBody: string, signature: string | undefined): Promise<WebhookOutcome>;
+  handleNotification?(rawBody: string, signature: string | undefined): Promise<WebhookOutcome>;
   flagUnconfirmed(event: ProviderEvent, detail: string): Promise<WebhookOutcome>;
   expireIfDue(paymentId: string, now: number): Promise<WebhookOutcome>;
   syncPending(paymentId: string, now?: number): Promise<WebhookOutcome>;
@@ -54,6 +55,10 @@ export class MemoryPaymentPort implements PaymentPort {
 
   async handleWebhook(rawBody: string, signature: string | undefined): Promise<WebhookOutcome> {
     return this.service.handleWebhook(rawBody, signature);
+  }
+
+  async handleNotification(rawBody: string, signature: string | undefined): Promise<WebhookOutcome> {
+    return this.service.handleNotification(rawBody, signature);
   }
 
   async flagUnconfirmed(event: ProviderEvent, detail: string): Promise<WebhookOutcome> {

@@ -1,3 +1,5 @@
+import { UNITECHPAY_DEFAULT_BASE_URL, type UnitechPayFeesPayer, type UnitechPayMode } from "@nakul/payments";
+
 export type PaymentProviderKind = "fake" | "unitechpay";
 
 /** Stockage de la persistance : mémoire (dev/tests) ou PostgreSQL (production). */
@@ -8,6 +10,10 @@ export interface UnitechPayConfig {
   baseUrl: string;
   /** Devise utilisée par l'agrégateur (Sénégal : XOF). */
   currency: string;
+  mode: UnitechPayMode;
+  feesPayer: UnitechPayFeesPayer;
+  /** URL HTTPS publique du webhook à enregistrer auprès d'UnitechPay (null : non configuré automatiquement). */
+  webhookUrl: string | null;
 }
 
 export interface ServerConfig {
@@ -90,10 +96,18 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
   let unitechPay: UnitechPayConfig | null = null;
   if (paymentProvider === "unitechpay") {
     const apiKey = need("UNITECHPAY_API_KEY");
-    const baseUrl = (env["UNITECHPAY_BASE_URL"] ?? "https://api.unitech.sn/api.php").trim();
+    const baseUrl = (env["UNITECHPAY_BASE_URL"] ?? UNITECHPAY_DEFAULT_BASE_URL).trim();
     if (!/^https?:\/\//.test(baseUrl)) problems.push("UNITECHPAY_BASE_URL (URL http(s))");
     const currency = (env["PAYMENT_CURRENCY"] ?? "XOF").trim();
-    unitechPay = { apiKey, baseUrl, currency };
+    const modeRaw = (env["UNITECHPAY_MODE"] ?? "checkout").trim();
+    const mode: UnitechPayMode | null = modeRaw === "checkout" || modeRaw === "direct" ? modeRaw : null;
+    if (!mode) problems.push("UNITECHPAY_MODE (checkout ou direct)");
+    const feesRaw = (env["UNITECHPAY_FEES_PAYER"] ?? "merchant").trim();
+    const feesPayer: UnitechPayFeesPayer | null = feesRaw === "merchant" || feesRaw === "customer" ? feesRaw : null;
+    if (!feesPayer) problems.push("UNITECHPAY_FEES_PAYER (merchant ou customer)");
+    const webhookUrl = (env["UNITECHPAY_WEBHOOK_URL"] ?? "").trim() || null;
+    if (webhookUrl && !/^https:\/\//.test(webhookUrl)) problems.push("UNITECHPAY_WEBHOOK_URL (URL https)");
+    unitechPay = { apiKey, baseUrl, currency, mode: mode ?? "checkout", feesPayer: feesPayer ?? "merchant", webhookUrl };
   }
 
   const allowedOrigins = (env["CORS_ORIGINS"] ?? "http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176").split(",").map((x) => x.trim()).filter(Boolean);

@@ -52,7 +52,7 @@ Erreurs : `{ "error": { "code", "message" } }`. 401 non connecté · 403 mauvais
 | GET/POST `/admin/support/articles` · POST `/admin/support/articles/:id/publish` | oui | `support.articles` | `{slug, title, group, summary, body, published?}` · `{published}` | base d'aide : articles socle et personnalisés |
 | POST `/driver/missions/:id/(accept\|reject\|arrive\|pickup\|depart\|complete\|fail\|incidents)` | oui | idem | `{reason}` · `{scannedParcelIds, missingParcelIds?}` · `{code}` · `{reason, note}` · `{kind, note, parcelId?}` | transitions décidées serveur ; remise validée par le code (empreinte) |
 | `/ops/*` | jeton Bearer **ou** session ADMIN | SUPPORT/FINANCE/ADMIN | – | Centre d'opérations existant (file, résolution, quatre yeux, audit) |
-| POST `/webhooks/payments`, `/webhooks/carrier` | signature `x-signature` | – | événement brut | existants ; un paiement confirmé fait passer les colis en `PAID` |
+| POST `/webhooks/payments`, `/webhooks/carrier` | signature `x-signature` ou `x-unitechpay-signature` | – | événement brut | existants ; un paiement confirmé fait passer les colis en `PAID` |
 | POST `/dev/payments/:orderId/simulate`, `/dev/parcels/:id/advance` | oui | acheteur propriétaire / ADMIN | `{outcome}` | **mode test uniquement** (404 sinon) |
 
 ## Audit : état réel

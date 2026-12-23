@@ -1,21 +1,21 @@
 # Branchement des services sur PostgreSQL — conception
 
 > Objectif du jalon : `docs/MISE-EN-PRODUCTION.md` → « Services branchés sur PostgreSQL
-> (paiements, expéditions, retours, litiges, cas) ». Aujourd'hui seuls le ledger, le journal
-> d'audit, le registre de remboursements et le verrou de reversement ont un équivalent persistant.
-> Ce document décrit l'architecture cible, les écarts de schéma, le phasage et les risques,
-> ainsi que l'état réel du câblage déjà effectué.
+> (paiements, expéditions, retours, litiges, cas) ». Le ledger, les paiements, les commandes,
+> le noyau boutique et les cas/audit sont déjà câblés ; restent les expéditions, retours et
+> litiges. Ce document décrit l'architecture cible, les écarts de schéma, le phasage et les
+> risques, ainsi que l'état réel du câblage déjà effectué.
 
 ## 1. Résumé exécutif
 
 | Sujet | Aujourd'hui | Cible |
 |---|---|---|
-| Ledger | `Ledger` sync en mémoire **et** `PgLedger` async (non câblé) | Une seule porte `LedgerPort` async ; `Ledger` reste l'oracle de test |
-| Paiements | `PaymentService` sync, `Map` en mémoire | Adapters async : `PaymentRepository` + transactions SQL |
+| Ledger | `PgLedger` derrière `LedgerPort`; `Ledger` reste l'oracle de test et le cache de lecture | Une seule porte `LedgerPort` async |
+| Paiements | `PgPaymentService` derrière `PaymentPort`; cache mémoire hydraté au démarrage | Adapters async : `PaymentRepository` + transactions SQL |
 | Expéditions | `ShipmentService` sync, miroir d'état en mémoire | Table `shipments` + `carrier_events`, transition d'état transactionnelle |
 | Retours | `ReturnService` sync, `Map` | Tables `returns`/`return_events` (déjà présentes) + transactions |
 | Litiges | `DisputeService` sync, `Map` | Tables `disputes`/`dispute_evidence` (à compléter) + transactions |
-| Cas | `OperationsCenter` sync, `Map` + `AuditLog` | Table `ops_cases` (à compléter) + journal d'audit persistant |
+| Cas | `PgOperationsCenter` derrière `OpsPort`; `OperationsCenter` reste l'oracle de test | Table `ops_cases` + journal d'audit persistant |
 
 **Décision recommandée : ports & adapters (hexagonal) + unité de travail transactionnelle,
 migration « strangler » service par service, parité de tests PGlite, activation par configuration.**
@@ -55,21 +55,24 @@ Ce qui existe déjà dans `packages/db/migrations` :
 - `005_finance.sql` : `currencies`, `commission_rules`, `commission_snapshots`, `settlement_batches`, `settlement_items`, `refund_plans`, `reconciliation_runs`, `reconciliation_items`.
 
 Classes persistantes existantes (`packages/db/src`) : `PgLedger`, `PgAuditLog`,
-`PgRefundRegistry`, `PgPayoutGate`. Non câblées dans `packages/api/src/main.ts`.
+`PgRefundRegistry`, `PgPayoutGate`, `PgOperationsCenter`. Le ledger, l'audit et les cas sont
+câblés dans `packages/api/src/main.ts` ; le registre de remboursements et le verrou de reversement
+restent à brancher avec retours/litiges.
 
 ### 3.1 Dépendance cachée : la source de vérité « commande » n'est pas persistée
 
 Les tables `returns.order_id`, `disputes.order_id`, `refund_allocations.order_id`,
 `order_settlements.order_id` portent des clés étrangères vers `order_settlements`.
-Or `Marketplace` (comptes, boutiques, produits, **commandes**, sous-commandes vendeur,
-règlements) est **entièrement en mémoire**. On ne peut donc pas persister retours/litiges/cas
-isolément : il faut **au minimum** persister `orders`, `seller_orders` et `order_settlements`
-(lignes de règlement), sinon les FK sont invalides et la base raconte une histoire sans commandes.
+Le noyau boutique (comptes, boutiques, produits, **commandes**, sous-commandes vendeur, stock)
+est désormais persisté et `PgOrderRepository` hydrate les commandes au démarrage ; l'écriture de
+`order_settlements` existe dans `PgRefundRegistry.saveSettlement` mais n'est pas encore câblée
+aux règlements du `Marketplace`. Les cas n'ont pas de FK vers les commandes, leur branchement
+est donc sûr.
 
-**Conséquence de phasage :** persister le noyau boutique (au moins commandes, sous-commandes,
-règlements, stock) est un **prérequis** des phases retours/litiges, ou bien on accepte des
-« références logiques » sans FK (déconseillé pour l'intégrité). Recommandation : intégrer
-`orders`/`seller_orders`/`order_settlements` à la phase paiements.
+**Conséquence de phasage :** avant de brancher retours/litiges, vérifier que chaque commande
+référencée possède bien ses lignes `order_settlements`, sinon la base raconterait une histoire
+sans règlement. Recommandation : compléter l'écriture transactionnelle de `order_settlements`
+dans la phase paiements/commandes.
 
 ## 4. Architecture cible
 
@@ -328,7 +331,8 @@ Câblage proposé dans `packages/api/src/main.ts` :
 - Premier compte admin (production uniquement) : définir `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` et optionnellement `BOOTSTRAP_ADMIN_NAME` au premier démarrage. Le compte est créé une seule fois si aucun personnel n'existe, puis le mot de passe doit être retiré des variables d'environnement.
 - Migrations : exécuter `pnpm db:migrate` avec l'URL **directe** Neon (sans `-pooler`) avant le démarrage ; le runtime utilise l'URL poolée.
 - Noyau boutique (tranche 1) : `008_marketplace.sql` persiste utilisateurs, sessions, boutiques, catégories, produits, stock (y compris réservations), mouvements de stock, événements de modération et événements de boutique. Les réservations actives sont reconstruites depuis le graphe de commandes au démarrage. Les écritures restent best-effort avec `flush()` sur les mutations HTTP réussies ; ce modèle n'est pas acceptable pour l'argent (voir §1).
-- Tranches suivantes (expéditions, retours, litiges, cas) : repositories SQL présents mais non câblés à l'API.
+- Cas et audit (phase 1) : `PgOperationsCenter` est injecté derrière `OpsPort`; `/ops/*`, l'ingestion d'anomalies et le journal d'audit passent par la base en production. Les écritures déclenchées depuis le cœur boutique sont regroupées dans `flushOps()` et synchronisées avec `flush()` sur les mutations HTTP réussies.
+- Tranches suivantes (expéditions, retours, litiges) : repositories SQL présents mais non câblés à l'API.
 
 ## 8. Phasage (migration strangler)
 
@@ -383,8 +387,8 @@ derrière le flag, (d) garde-fou production. On peut livrer 0→1 sans toucher a
   la phase 3.
 - **PGlite vs PostgreSQL réel** : comportements de verrou/`advisory lock`/concurrence différents ;
   la checklist exige un test sur base réelle.
-- **Sessions, catalogue, stock, utilisateurs** restent en mémoire : hors périmètre de ce jalon mais
-  bloquants pour une production réelle (à tracer comme jalon distinct).
+- **Expéditions, retours et litiges** restent en mémoire côté HTTP : leurs repositories SQL existent
+  mais ne sont pas encore branchés aux routes correspondantes.
 - **Observabilité** : la supervision (journaux, alertes, écart de réconciliation) est un autre
   bloquant de la checklist, à ne pas confondre avec la persistance.
 
@@ -401,11 +405,13 @@ derrière le flag, (d) garde-fou production. On peut livrer 0→1 sans toucher a
 
 Total indicatif : **~27–39 j** selon l'ampleur du refactor async du `Marketplace`.
 
-## 13. Décisions à confirmer avant implémentation
+## 13. Décisions retenues et points encore ouverts
 
-1. **Périmètre du noyau boutique** : persiste-t-on `orders`/`seller_orders`/`order_settlements`
-   dans ce jalon (recommandé), ou accepte-t-on des références logiques sans FK ?
-2. **Frontière async** : convertit-on tout `Marketplace` maintenant, ou extrait-on d'abord un
-   `FinanceService` async pour limiter le rayon d'impact ?
-3. **Migrations** : au démarrage de l'API ou étape de déploiement dédiée (recommandé) ?
-4. **Ordre** : commencer par la phase 0+1 (fondation + cas) comme convenu ?
+1. **Périmètre du noyau boutique** : `orders`/`seller_orders` et le catalogue/stock sont persistés ;
+   `order_settlements` reste à brancher avec la phase paiements/commandes.
+2. **Frontière async** : ports async pour l'argent, les cas et l'audit ; le reste du `Marketplace`
+   reste synchrone avec `flush()` sur les mutations HTTP réussies.
+3. **Migrations** : étape de déploiement dédiée avec l'URL directe Neon, pas au démarrage de l'API.
+4. **Ordre** : phases 0+1 puis noyau boutique livrées ; expéditions, retours et litiges restent à trancher.
+5. **Expéditions** : la source de vérité (`seller_orders.state` vs `shipments.order_state`) reste à trancher avant la phase 3.
+6. **Litiges** : le sort de `Marketplace.claims` (dossier distinct ou équivalent de `PgDisputeService`) reste à trancher avant la phase 4.

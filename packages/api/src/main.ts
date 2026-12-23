@@ -5,10 +5,10 @@ import { FakeCarrier, ShipmentService } from "@nakul/fulfillment";
 import { Inventory } from "@nakul/inventory";
 import { Ledger } from "@nakul/ledger";
 import { DEV_PASSWORD, Marketplace, opsRoleOf, seedDev, type OrderStorePort, type Role, type User } from "@nakul/marketplace";
-import { OperationsCenter } from "@nakul/operations";
+import { OperationsCenter, type IngestInput, type ShipmentAnomalyLike } from "@nakul/operations";
 import { FakeProvider, PaymentService, UnitechPayProvider, type PaymentPort, type PaymentProvider } from "@nakul/payments";
 import { SupportCenter, type Viewer } from "@nakul/support";
-import { createApp } from "./app.js";
+import { createApp, type OpsPort } from "./app.js";
 import { loadConfig, type ServerConfig } from "./config.js";
 import { syncMission } from "./delivery-bridge.js";
 import { createPaymentInitiation } from "./payment-runtime.js";
@@ -17,8 +17,25 @@ import { RateLimiter } from "./rate-limit.js";
 function paymentProviderFor(cfg: ServerConfig): PaymentProvider {
   const unitechPay = cfg.paymentProvider === "unitechpay" ? cfg.unitechPay : null;
   return unitechPay
-    ? new UnitechPayProvider({ apiKey: unitechPay.apiKey, baseUrl: unitechPay.baseUrl, currency: unitechPay.currency })
+    ? new UnitechPayProvider({
+        apiKey: unitechPay.apiKey,
+        baseUrl: unitechPay.baseUrl,
+        currency: unitechPay.currency,
+        mode: unitechPay.mode,
+        feesPayer: unitechPay.feesPayer,
+      })
     : new FakeProvider(cfg.pspWebhookSecret);
+}
+
+async function configureUnitechWebhook(cfg: ServerConfig): Promise<void> {
+  const provider = paymentProviderFor(cfg);
+  if (!(provider instanceof UnitechPayProvider) || !cfg.unitechPay?.webhookUrl) return;
+  try {
+    await provider.configureWebhook(cfg.unitechPay.webhookUrl);
+    console.log(JSON.stringify({ t: new Date().toISOString(), event: "UNITECHPAY_WEBHOOK_CONFIGURED" }));
+  } catch (error) {
+    console.warn(JSON.stringify({ t: new Date().toISOString(), event: "UNITECHPAY_WEBHOOK_FAILED", message: error instanceof Error ? error.message : "unknown" }));
+  }
 }
 
 /** Services injectés quand la persistance durable est active (sinon `buildApp` crée les services mémoire). */
@@ -29,6 +46,8 @@ export interface InjectedServices {
   finance?: PaymentPort;
   orders?: OrderStorePort;
   marketStore?: MarketplaceStorePort;
+  ops?: OpsPort;
+  shipmentAnomalies?: () => ShipmentAnomalyLike[] | Promise<ShipmentAnomalyLike[]>;
   ready?: () => Promise<{ database: boolean; schemaMigrations: number }>;
 }
 
@@ -36,7 +55,15 @@ export interface InjectedServices {
 export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now(), log?: Parameters<typeof createApp>[0]["log"], injected?: InjectedServices) {
   const provider = paymentProviderFor(cfg);
   const payments = injected?.payments ?? new PaymentService(new Ledger(), provider);
-  const ops = new OperationsCenter(now);
+  const ops: OpsPort = injected?.ops ?? new OperationsCenter(now);
+  const pendingOps: Promise<unknown>[] = [];
+  const trackOps = <T>(value: T | Promise<T>): void => {
+    const pending = Promise.resolve(value);
+    pending.catch(() => undefined);
+    pendingOps.push(pending);
+  };
+  const flushOps = async (): Promise<void> => { await Promise.all(pendingOps.splice(0)); };
+  const ingest = (input: IngestInput): void => { trackOps(ops.ingest(input)); };
   const inventory = new Inventory();
   // Invalidation du cache du storefront : regroupée (au plus un appel par seconde), jamais bloquante, échec toléré
   // (le cache expire de toute façon via `revalidate`).
@@ -61,14 +88,15 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
     ...(injected?.marketStore ? { store: injected.marketStore } : {}),
     commissionBps: country.defaultCommissionBps,
     commissionRule: { id: `country:${country.country}`, version: 1, effectiveFrom: 0, rateBps: country.defaultCommissionBps, fixedMinor: 0, currency: country.currency.code, basis: "ITEM_SUBTOTAL", scope: {} },
-    deliveryFeeMinor: 2000, currency: country.currency.code, paymentTtlMinutes: 15,
+    deliveryFeeMinor: 2000, currency: country.currency.code,
+    paymentTtlMinutes: cfg.unitechPay?.mode === "checkout" ? 60 : 15,
     // Politique de rétractation / retours issue de la configuration pays (source de vérité) : les fonds
     // vendeur ne deviennent reversables qu'après cette fenêtre, sauf litige. Le seuil d'approbation à deux
     // regards suit la même source qu'un éventuel plafond ; `minPayoutMinor` reste une hypothèse locale.
     returnWindowDays: country.returnPolicy.returnRequestWindowDays,
     sessionTtlMs: 7 * 24 * 3_600_000, providerPrefix: cfg.paymentProvider,
-    audit: (e) => { ops.audit.append(now(), e.actor, e.action, e.subject, e.detail); },
-    onAttention: (c) => { ops.ingest({ source: c.source, sourceId: c.sourceId, kind: c.kind, detail: c.detail, orderId: c.orderId, amountAtStakeMinor: c.amountMinor }); },
+    audit: (e) => { trackOps(ops.audit.append(now(), e.actor, e.action, e.subject, e.detail)); },
+    onAttention: (c) => { ingest({ source: c.source, sourceId: c.sourceId, kind: c.kind, detail: c.detail, orderId: c.orderId, amountAtStakeMinor: c.amountMinor }); },
   });
 
   const delivery = new DeliveryService(now);
@@ -81,8 +109,8 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
   const support = new SupportCenter({
     now,
     orderFacts: (v, orderId) => market.orderFacts({ id: v.id, role: roleOfKind(v.kind) }, orderId),
-    ops: (r) => { ops.ingest({ source: r.source, sourceId: r.sourceId, kind: r.kind, detail: r.detail, ...(r.orderId ? { orderId: r.orderId } : {}), amountAtStakeMinor: r.amountMinor }); },
-    audit: (e) => { ops.audit.append(now(), e.actorId, e.action, e.subject, e.detail ?? ""); },
+    ops: (r) => { ingest({ source: r.source, sourceId: r.sourceId, kind: r.kind, detail: r.detail, ...(r.orderId ? { orderId: r.orderId } : {}), amountAtStakeMinor: r.amountMinor }); },
+    audit: (e) => { trackOps(ops.audit.append(now(), e.actorId, e.action, e.subject, e.detail ?? "")); },
     legacyClaim: (v, sellerOrderId, reason) => { const r = market.openClaim(asUser(v), sellerOrderId, reason); return r.ok ? r.value.id : null; },
     seedHelp: true,
   });
@@ -116,6 +144,7 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
   const app = createApp({
     payments,
     ...(injected?.finance ? { paymentAnomalies: () => injected.finance!.anomalies() } : {}),
+    ...(injected?.shipmentAnomalies ? { shipmentAnomalies: injected.shipmentAnomalies } : {}),
     paymentProvider: provider, shipments: new ShipmentService(new FakeCarrier(cfg.carrierWebhookSecret)), ops,
     tokenSecret: cfg.tokenSecret, now,
     limits: { webhooks: new RateLimiter(100, 50, now), ops: new RateLimiter(30, 5, now) },
@@ -131,21 +160,22 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
       test: cfg.devMode && provider instanceof FakeProvider ? { provider, now } : null,
       limits: { auth: new RateLimiter(10, 0.2, now), checkout: new RateLimiter(10, 0.5, now) },
       applyEffects: (e) => market.applyEffects(e),
-      opsSummary: (u) => { const r = opsRoleOf(u.staffRole); if (!r) return null; const q = ops.queue({ id: u.id, role: r }); return { open: q.length, overdue: q.filter((c) => now() > c.dueAt).length }; },
+      flushOps,
+      opsSummary: async (u) => { const r = opsRoleOf(u.staffRole); if (!r) return null; const q = await ops.queue({ id: u.id, role: r }); return { open: q.length, overdue: q.filter((c) => now() > c.dueAt).length }; },
       audit: {
-        list: (f) => {
+        list: async (f) => {
           const limit = Math.min(Math.max(f.limit ?? 50, 1), 200); const offset = Math.max(f.offset ?? 0, 0);
-          const all = [...ops.audit.list()].reverse().filter((e) => (!f.actor || e.actor === f.actor) && (!f.action || e.action === f.action) && (!f.subject || e.subject.includes(f.subject)));
+          const all = [...await ops.audit.list()].reverse().filter((e) => (!f.actor || e.actor === f.actor) && (!f.action || e.action === f.action) && (!f.subject || e.subject.includes(f.subject)));
           const parse = (d: string): unknown => { try { return JSON.parse(d); } catch { return d; } };
           return {
             items: all.slice(offset, offset + limit).map((e) => ({ seq: e.seq, at: e.at, actor: e.actor, actorName: e.actor === "system" ? "Système" : market.displayName(e.actor), action: e.action, subject: e.subject, detail: parse(e.detail), hash: e.hash.slice(0, 12) })),
-            total: all.length, limit, offset, intact: ops.audit.verify() === null, generatedAt: now(),
+            total: all.length, limit, offset, intact: (await ops.audit.verify()) === null, generatedAt: now(),
           };
         },
       },
     },
   });
-  return { app, market, payments, ops, inventory, delivery, support, seeded };
+  return { app, market, payments, ops, inventory, delivery, support, seeded, flushOps };
 }
 
 /**
@@ -160,6 +190,7 @@ export async function buildAppAsync(cfg: ServerConfig, now: () => number = () =>
     url: cfg.databaseUrl,
     provider,
     pool: { max: cfg.databasePoolMax },
+    now,
   });
   const ready = async () => {
     try {
@@ -181,6 +212,7 @@ export async function buildAppAsync(cfg: ServerConfig, now: () => number = () =>
       finance: core.paymentPort,
       orders: core.orders,
       marketStore: core.marketplace,
+      ops: core.ops,
       ready,
     });
     await built.market.hydrate();
@@ -213,7 +245,7 @@ async function bootstrapFirstAdmin(built: Awaited<ReturnType<typeof buildAppAsyn
   if (built.market.adminExists()) { log({ warning: "ignored_staff_exists" }); return; }
   const u = built.market.createUser(email, password, name, "ADMIN", "SUPER_ADMIN");
   await built.market.flush();
-  built.ops.audit.append(Date.now(), "system", "ADMIN_BOOTSTRAP", `staff:${u.id}`, email);
+  await built.ops.audit.append(Date.now(), "system", "ADMIN_BOOTSTRAP", `staff:${u.id}`, email);
   log({ ok: true, id: u.id });
 }
 
@@ -222,7 +254,13 @@ export async function main(env: Record<string, string | undefined> = process.env
   const built = await buildAppAsync(cfg, () => Date.now(), (e) => console.log(JSON.stringify({ t: new Date().toISOString(), ...e })));
   await bootstrapFirstAdmin(built, cfg, env);
   const server = await built.app.listen(cfg.port);
+  void configureUnitechWebhook(cfg);
   setInterval(() => { void built.market.sweep(); }, 30_000).unref();
+  setInterval(() => {
+    void Promise.resolve(built.ops.escalateOverdue()).catch((error: unknown) => {
+      console.log(JSON.stringify({ t: new Date().toISOString(), event: "CASE_ESCALATION_FAILED", message: error instanceof Error ? error.message : "unknown" }));
+    });
+  }, 60_000).unref();
   console.log(JSON.stringify({ t: new Date().toISOString(), msg: "listening", port: cfg.port, devMode: cfg.devMode, persistence: cfg.persistence }));
   return server;
 }

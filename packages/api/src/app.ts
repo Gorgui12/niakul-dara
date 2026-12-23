@@ -1,8 +1,9 @@
 import { createServer, type Server } from "node:http";
 import type { ShipmentService } from "@nakul/fulfillment";
 import {
-  fromPaymentAnomaly, fromShipmentAnomaly, ingestAll,
-  type CaseErrorCode, type CaseResult, type OperationsCenter, type Operator, type Role,
+  fromPaymentAnomaly, fromShipmentAnomaly,
+  type AuditEntry, type CaseErrorCode, type CaseRecord, type CaseResult, type CaseStatus,
+  type IngestInput, type Operator, type Role, type Severity, type ShipmentAnomalyLike,
 } from "@nakul/operations";
 import { receiveNotification, type Anomaly, type PaymentProvider, type PaymentService } from "@nakul/payments";
 import { opsRoleOf } from "@nakul/marketplace";
@@ -10,15 +11,48 @@ import { verifyToken } from "./auth.js";
 import type { RateLimiter } from "./rate-limit.js";
 import { shopRoute, sessionUser, type ShopDeps } from "./shop-routes.js";
 
+type MaybePromise<T> = T | Promise<T>;
+
+export interface OpsDashboard {
+  open: number;
+  byStatus: Record<CaseStatus, number>;
+  bySeverity: Record<Severity, number>;
+  overdue: number;
+  oldestOpenAgeMs: number;
+  amountAtStakeMinor: number;
+}
+
+/** Frontière du centre d'opérations : l'adaptateur mémoire est synchrone, l'adaptateur PostgreSQL est async. */
+export interface OpsPort {
+  audit: {
+    append(at: number, actor: string, action: string, subject: string, detail?: string): MaybePromise<AuditEntry>;
+    list(): MaybePromise<readonly AuditEntry[]>;
+    verify(): MaybePromise<number | null>;
+  };
+  ingest(input: IngestInput): MaybePromise<CaseRecord>;
+  queue(op: Operator): MaybePromise<CaseRecord[]>;
+  dashboard(): MaybePromise<OpsDashboard>;
+  escalateOverdue(): MaybePromise<CaseRecord[]>;
+  claim(id: string, op: Operator): MaybePromise<CaseResult>;
+  release(id: string, op: Operator): MaybePromise<CaseResult>;
+  wait(id: string, op: Operator, note: string): MaybePromise<CaseResult>;
+  resolve(id: string, op: Operator, code: string, note: string): MaybePromise<CaseResult>;
+  approve(id: string, op: Operator): MaybePromise<CaseResult>;
+  rejectResolution(id: string, op: Operator, reason: string): MaybePromise<CaseResult>;
+  reassign(id: string, op: Operator, to: Operator): MaybePromise<CaseResult>;
+}
+
 export interface AppDeps {
   payments: PaymentService;
   /** Source des anomalies de paiement (défaut : cache mémoire ; PostgreSQL : port durable). */
-  paymentAnomalies?: () => readonly Anomaly[] | Promise<readonly Anomaly[]>;
+  paymentAnomalies?: () => MaybePromise<readonly Anomaly[]>;
+  /** Source des anomalies de transport (réservé au port d'expédition durable, encore en mémoire). */
+  shipmentAnomalies?: () => MaybePromise<readonly ShipmentAnomalyLike[]>;
   /** Rapport de préparation production : connexion base + nombre de migrations appliquées. Absent : `/ready` signale mémoire. */
   ready?: () => Promise<{ database: boolean; schemaMigrations: number }>;
   paymentProvider: PaymentProvider;
   shipments: ShipmentService;
-  ops: OperationsCenter;
+  ops: OpsPort;
   tokenSecret: string;
   /** Boutique (acheteurs, vendeurs, admin). Absent : l'API n'expose que santé, webhooks et opérations. */
   shop?: ShopDeps;
@@ -65,11 +99,15 @@ export function createApp(deps: AppDeps) {
 
   const syncCases = async () => {
     const anomalies = deps.paymentAnomalies ? await deps.paymentAnomalies() : deps.payments.anomalies();
-    ingestAll(deps.ops, anomalies.map((a) => {
-      const payment = a.paymentId ? deps.payments.get(a.paymentId) : undefined;
-      return fromPaymentAnomaly(a, payment?.orderId, payment?.amount);
-    }));
-    ingestAll(deps.ops, deps.shipments.anomalies().map((a) => fromShipmentAnomaly(a)));
+    const shipmentAnomalies = deps.shipmentAnomalies ? await deps.shipmentAnomalies() : deps.shipments.anomalies();
+    const inputs = [
+      ...anomalies.map((a) => {
+        const payment = a.paymentId ? deps.payments.get(a.paymentId) : undefined;
+        return fromPaymentAnomaly(a, payment?.orderId, payment?.amount);
+      }),
+      ...shipmentAnomalies.map((a) => fromShipmentAnomaly(a)),
+    ];
+    await Promise.all(inputs.map((input) => deps.ops.ingest(input)));
   };
 
   function authenticate(req: RequestInfo): Operator | null {
@@ -122,7 +160,7 @@ export function createApp(deps: AppDeps) {
       if (method !== "POST") return err(405, "METHOD_NOT_ALLOWED", "POST uniquement");
       const wait = deps.limits?.webhooks?.take(`wh:${req.ip ?? "?"}`) ?? 0;
       if (wait > 0) return tooMany(wait);
-      const signature = req.headers["x-signature"];
+      const signature = req.headers["x-signature"] ?? req.headers["x-unitechpay-signature"];
       let outcome: { status: string; code?: string };
       if (path === "/webhooks/payments") {
         if (deps.shop?.finance) {
@@ -156,12 +194,12 @@ export function createApp(deps: AppDeps) {
         return err(401, "UNAUTHENTICATED", "Authentification requise");
       }
 
-      if (path === "/ops/queue") return method === "GET" ? json(200, deps.ops.queue(op)) : err(405, "METHOD_NOT_ALLOWED", "GET uniquement");
-      if (path === "/ops/dashboard") return method === "GET" ? json(200, deps.ops.dashboard()) : err(405, "METHOD_NOT_ALLOWED", "GET uniquement");
+      if (path === "/ops/queue") return method === "GET" ? json(200, await deps.ops.queue(op)) : err(405, "METHOD_NOT_ALLOWED", "GET uniquement");
+      if (path === "/ops/dashboard") return method === "GET" ? json(200, await deps.ops.dashboard()) : err(405, "METHOD_NOT_ALLOWED", "GET uniquement");
       if (path === "/ops/audit/verify") {
         if (method !== "GET") return err(405, "METHOD_NOT_ALLOWED", "GET uniquement");
         if (op.role !== "ADMIN") return err(403, "NOT_ALLOWED", "Réservé aux ADMIN");
-        const broken = deps.ops.audit.verify();
+        const broken = await deps.ops.audit.verify();
         return json(200, { intact: broken === null, firstCorruptedSeq: broken });
       }
       const m = /^\/ops\/cases\/([^/]+)\/(claim|release|wait|resolve|approve|reject|reassign)$/.exec(path);
@@ -171,15 +209,15 @@ export function createApp(deps: AppDeps) {
         const body = parseJson(req.rawBody);
         if (!body) return err(400, "INVALID_JSON", "Corps JSON invalide");
         switch (m[2]) {
-          case "claim": return fromCase(deps.ops.claim(id, op));
-          case "release": return fromCase(deps.ops.release(id, op));
-          case "wait": return fromCase(deps.ops.wait(id, op, str(body.note)));
-          case "resolve": return fromCase(deps.ops.resolve(id, op, str(body.code), str(body.note)));
-          case "approve": return fromCase(deps.ops.approve(id, op));
-          case "reject": return fromCase(deps.ops.rejectResolution(id, op, str(body.reason)));
+          case "claim": return fromCase(await deps.ops.claim(id, op));
+          case "release": return fromCase(await deps.ops.release(id, op));
+          case "wait": return fromCase(await deps.ops.wait(id, op, str(body.note)));
+          case "resolve": return fromCase(await deps.ops.resolve(id, op, str(body.code), str(body.note)));
+          case "approve": return fromCase(await deps.ops.approve(id, op));
+          case "reject": return fromCase(await deps.ops.rejectResolution(id, op, str(body.reason)));
           case "reassign": {
             const role = str(body.role) as Role;
-            return fromCase(deps.ops.reassign(id, op, { id: str(body.operatorId), role }));
+            return fromCase(await deps.ops.reassign(id, op, { id: str(body.operatorId), role }));
           }
         }
       }
