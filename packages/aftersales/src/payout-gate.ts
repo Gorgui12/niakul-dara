@@ -24,6 +24,15 @@ export class PayoutGate {
     return [...(this.holds.get(orderId) ?? [])];
   }
 
+  exportState(): Array<[string, string[]]> {
+    return [...this.holds].map(([k, v]) => [k, [...v]]);
+  }
+
+  restoreState(entries: readonly (readonly [string, readonly string[]])[]): void {
+    this.holds.clear();
+    for (const [orderId, reasons] of entries) this.holds.set(orderId, new Set(reasons));
+  }
+
   canRelease(orderId: string): boolean {
     return this.reasons(orderId).length === 0;
   }

@@ -270,4 +270,22 @@ export class SettlementBatches {
     this.batches.set(next.id, next);
     return next;
   }
+
+  exportState(): { batches: SettlementBatch[]; itemToBatch: Array<[string, string]> } {
+    return {
+      batches: [...this.batches.values()].map((b) => ({ ...b, itemIds: [...b.itemIds], failures: [...b.failures] })),
+      itemToBatch: [...this.itemToBatch],
+    };
+  }
+
+  restoreState(data: { batches: readonly SettlementBatch[]; itemToBatch?: readonly (readonly [string, string])[] }): void {
+    this.batches.clear();
+    this.itemToBatch.clear();
+    for (const b of data.batches) {
+      const copy: SettlementBatch = { ...b, itemIds: Object.freeze([...b.itemIds]), failures: Object.freeze([...b.failures]) };
+      this.batches.set(copy.id, copy);
+      if (copy.status !== "CANCELLED") for (const itemId of copy.itemIds) this.itemToBatch.set(itemId, copy.id);
+    }
+    if (data.itemToBatch) for (const [itemId, batchId] of data.itemToBatch) this.itemToBatch.set(itemId, batchId);
+  }
 }

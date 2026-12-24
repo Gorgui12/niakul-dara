@@ -25,4 +25,13 @@ export class RefundRegistry {
     this.byKey.set(key, { orderId, amountMinor });
     return true;
   }
+
+  exportState(): Array<[string, { orderId: string; amountMinor: number }]> {
+    return [...this.byKey].map(([k, v]) => [k, { ...v }]);
+  }
+
+  restoreState(entries: readonly (readonly [string, { orderId: string; amountMinor: number }])[]): void {
+    this.byKey.clear();
+    for (const [key, v] of entries) this.byKey.set(key, { ...v });
+  }
 }
