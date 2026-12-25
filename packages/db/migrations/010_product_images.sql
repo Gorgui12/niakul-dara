@@ -1,4 +1,4 @@
-﻿-- Images produit (Cloudinary). Ordre stable ; position 0 = image principale.
+-- Images produit (Cloudinary). Ordre stable ; position 0 = image principale.
 CREATE TABLE IF NOT EXISTS marketplace_product_images (
   product_id text NOT NULL REFERENCES marketplace_products(id) ON DELETE CASCADE,
   position   int NOT NULL CHECK (position >= 0),
