@@ -8,6 +8,8 @@ import { registerParcelForReadyOrder } from "./delivery-bridge.js";
 import type { PaymentInitiation } from "./payment-runtime.js";
 import { supportRoute } from "./support-routes.js";
 import type { RateLimiter } from "./rate-limit.js";
+import type { CloudinaryConfig } from "./images-config.js";
+import { decodeDataImage, uploadProductImage } from "./images.js";
 
 export interface ShopDeps {
   market: Marketplace;
@@ -39,6 +41,7 @@ export interface ShopDeps {
   flushOps?: () => Promise<void>;
   /** Journal d'audit chaîné (lecture et vérification d'intégrité). */
   audit?: { list(f: { actor?: string; action?: string; subject?: string; limit?: number; offset?: number }): unknown | Promise<unknown> };
+  cloudinary?: CloudinaryConfig | null;
   /** Résumé du centre de cas pour l'opérateur courant (null s'il ne traite pas de cas). */
   opsSummary?: (u: User) => { open: number; overdue: number } | null | Promise<{ open: number; overdue: number } | null>;
 }
@@ -72,7 +75,7 @@ export function corsHeaders(req: RequestInfo, d: ShopDeps): Record<string, strin
   if (!o || !d.allowedOrigins.includes(o)) return {};
   return {
     "access-control-allow-origin": o, "access-control-allow-credentials": "true", vary: "Origin",
-    "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-allow-headers": "content-type",
+    "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS", "access-control-allow-headers": "content-type",
   };
 }
 
@@ -263,6 +266,24 @@ async function shopRouteInner(req: RequestInfo, d: ShopDeps): Promise<ApiRespons
     if (route === "GET /api/v1/seller/finance/transactions") return done(fromResult(M.sellerTransactions(u, pick({ from: num(q["from"]), to: num(q["to"]), kind: q["kind"], limit: num(q["limit"]), offset: num(q["offset"]) }))));
     if (route === "GET /api/v1/seller/claims") return done(fromResult(M.sellerClaims(u)));
     if ((m = /^\/api\/v1\/seller\/orders\/([^/]+)$/.exec(path)) && method === "GET") return done(fromResult((await M.sweep(), M.sellerOrder(u, decodeURIComponent(m[1]!)))));
+
+    if ((m = /^\/api\/v1\/seller\/products\/([^/]+)\/images$/.exec(path)) && method === "POST") {
+      if (!d.cloudinary) return done(err(503, "IMAGES_UNAVAILABLE", "T?l?versement d'images non configur?"));
+      const id = decodeURIComponent(m[1]!);
+      const img = decodeDataImage(body["dataUrl"] ?? body["image"]);
+      if ("error" in img) return done(err(400, "INVALID_INPUT", img.error));
+      const up = await uploadProductImage(d.cloudinary, id, img);
+      if ("error" in up) return done(err(502, "UPLOAD_FAILED", up.error));
+      return done(fromResult(M.addProductImage(u, id, { url: up.url, alt: typeof body["alt"] === "string" ? body["alt"].trim().slice(0, 120) : "" })));
+    }
+    if ((m = /^\/api\/v1\/seller\/products\/([^/]+)\/images$/.exec(path)) && method === "PATCH") {
+      const id = decodeURIComponent(m[1]!);
+      return done(fromResult(M.setProductImages(u, id, body["images"])));
+    }
+    if ((m = /^\/api\/v1\/seller\/products\/([^/]+)\/images$/.exec(path)) && method === "DELETE") {
+      const id = decodeURIComponent(m[1]!);
+      return done(fromResult(M.removeProductImage(u, id, typeof body["url"] === "string" ? body["url"] : "")));
+    }
     if (route === "POST /api/v1/seller/products") return done(fromResult(M.createProduct(u, body), 201));
     if ((m = /^\/api\/v1\/seller\/products\/([^/]+)$/.exec(path)) && method === "PATCH") return done(fromResult(M.updateProduct(u, decodeURIComponent(m[1]!), body)));
     if (route === "GET /api/v1/seller/orders") return done(fromResult((await M.sweep(), M.sellerOrders_(u, pick({ state: q["state"], q: q["q"]?.slice(0, 100), from: num(q["from"]), to: num(q["to"]) })))));

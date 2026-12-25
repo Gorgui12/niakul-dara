@@ -1,12 +1,13 @@
+import Image from "next/image";
 import type { ReactNode } from "react";
 import { cx } from "./kit";
 
-/** Cote : repère de dimension (motif signature). `label` est le texte porté par le trait. */
+/** Cote : rep?re de dimension (motif signature). `label` est le texte port? par le trait. */
 export function Cote({ label, className }: { label: ReactNode; className?: string }) {
   return <span className={cx("cote", className)}><span className="rule" aria-hidden />{label}<span className="rule" aria-hidden /></span>;
 }
 
-/** Glyphes génériques, un par clé d'icône de la taxonomie (le serveur fournit la clé ; aucun nom de produit n'est interprété). */
+/** Glyphes g?n?riques, un par cl? d'ic?ne de la taxonomie (le serveur fournit la cl? ; aucun nom de produit n'est interpr?t?). */
 const GLYPHS: Record<string, ReactNode> = {
   device: <g><rect x="20" y="5" width="24" height="46" rx="4" /><path d="M28 45h8" /></g>,
   laptop: <g><rect x="12" y="10" width="40" height="28" rx="2" /><path d="M5 45h54M26 38v7M38 38v7" /></g>,
@@ -24,7 +25,7 @@ const GLYPHS: Record<string, ReactNode> = {
   box: <g><path d="M7 17l25-11 25 11v24L32 52 7 41z" /><path d="M7 17l25 11 25-11M32 28v24" /></g>,
 };
 
-/** Glyphe seul (décoration, masqué aux lecteurs d'écran par l'appelant). */
+/** Glyphe seul (d?coration, masqu? aux lecteurs d'?cran par l'appelant). */
 export function Glyph({ icon, className }: { icon: string | undefined; className?: string }) {
   return (
     <svg viewBox="0 0 64 56" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
@@ -34,19 +35,27 @@ export function Glyph({ icon, className }: { icon: string | undefined; className
 }
 
 /**
- * Visuel de remplacement tant que les vendeurs ne peuvent pas téléverser de photos : silhouette au trait selon la famille
- * de produits (clé d'icône de la catégorie). Il est annoncé comme tel (« photo à venir ») et ne prétend jamais montrer le produit.
+ * Visuel produit : photo r?elle (Cloudinary) si disponible, sinon silhouette de remplacement.
+ * Le remplacement est annonc? comme tel et ne pr?tend jamais montrer le produit.
  */
-export function ProductVisual({ title, icon, className, ratio = "4/3" }: { title: string; icon?: string | undefined; className?: string; ratio?: "4/3" | "1/1" }) {
+export function ProductVisual({ title, icon, imageUrl, className, ratio = "4/3", sizes }: { title: string; icon?: string | undefined; imageUrl?: string | null; className?: string; ratio?: "4/3" | "1/1"; sizes?: string }) {
+  const box = cx("relative flex items-center justify-center overflow-hidden rounded-ctl bg-ocean-50 text-ocean-600", ratio === "1/1" ? "aspect-square" : "aspect-[4/3]", className);
+  if (imageUrl) {
+    return (
+      <div className={box}>
+        <Image src={imageUrl} alt={title} fill sizes={sizes ?? "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"} className="object-cover transition-transform duration-base group-hover:scale-[1.02]" />
+      </div>
+    );
+  }
   return (
-    <div role="img" aria-label={`Photo à venir : ${title}`} className={cx("relative flex items-center justify-center overflow-hidden rounded-ctl bg-ocean-50 text-ocean-600", ratio === "1/1" ? "aspect-square" : "aspect-[4/3]", className)}>
+    <div role="img" aria-label={`Photo ? venir : ${title}`} className={box}>
       <Glyph icon={icon} className="h-1/2 w-1/2" />
-      <span className="absolute bottom-1.5 left-2 text-xs font-medium text-ocean-800">Photo à venir</span>
+      <span className="absolute bottom-1.5 left-2 text-xs font-medium text-ocean-800">Photo ? venir</span>
     </div>
   );
 }
 
-/** Prix : montant en police d'affichage, devise en retrait. Aucun faux prix barré : il n'existe pas de promotion dans les données. */
+/** Prix : montant en police d'affichage, devise en retrait. Aucun faux prix barr? : il n'existe pas de promotion dans les donn?es. */
 export function Price({ amount, currency, size = "md", className }: { amount: number; currency: string; size?: "sm" | "md" | "lg"; className?: string }) {
   const n = new Intl.NumberFormat("fr-FR").format(amount).replace(/[  ]/g, " ");
   const cur = currency === "XOF" ? "FCFA" : currency;

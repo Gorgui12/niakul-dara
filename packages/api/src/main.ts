@@ -162,6 +162,7 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
       applyEffects: (e) => market.applyEffects(e),
       flushOps,
       opsSummary: async (u) => { const r = opsRoleOf(u.staffRole); if (!r) return null; const q = await ops.queue({ id: u.id, role: r }); return { open: q.length, overdue: q.filter((c) => now() > c.dueAt).length }; },
+      cloudinary: cfg.cloudinary,
       audit: {
         list: async (f) => {
           const limit = Math.min(Math.max(f.limit ?? 50, 1), 200); const offset = Math.max(f.offset ?? 0, 0);

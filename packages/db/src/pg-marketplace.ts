@@ -1,4 +1,4 @@
-﻿import type { SqlDatabase } from "./pg-tx.js";
+import type { SqlDatabase } from "./pg-tx.js";
 
 export interface MarketUserRow { id: string; email: string; name: string; role: string; staff_role: string | null; disabled: boolean; salt: string; hash: string }
 export interface MarketSessionRow { token_hash: string; user_id: string; expires_at_ms: string }
@@ -9,6 +9,7 @@ export interface MarketStockRow { product_id: string; on_hand: number; reserved:
 export interface MarketStockMoveRow { id: string; product_id: string; store_id: string; at_ms: string; kind: string; delta: number; on_hand_after: number; reason: string }
 export interface MarketStoreEventRow { id: string; store_id: string; at_ms: string; actor: string; actor_name: string; kind: string; from_status: string; to_status: string; reason: string }
 export interface MarketModerationEventRow { id: string; product_id: string; at_ms: string; actor: string; actor_name: string; decision: string; note: string; from_state: string }
+export interface MarketProductImageRow { product_id: string; url: string; alt: string; position: number }
 
 function textArray(v: unknown): string[] {
   if (Array.isArray(v)) return v.map((x) => String(x));
@@ -25,8 +26,8 @@ function pgTextArray(xs: readonly string[]): string {
 export class PgMarketplaceRepository {
   constructor(private readonly db: SqlDatabase) {}
 
-  async loadAll() {
-    const [users, sessions, categories, stores, products, stock, moves, storeEvents, modEvents] = await Promise.all([
+    async loadAll() {
+    const [users, sessions, categories, stores, products, stock, moves, storeEvents, modEvents, images] = await Promise.all([
       this.db.query<MarketUserRow>(`SELECT id,email,name,role,staff_role,disabled,salt,hash FROM marketplace_users`),
       this.db.query<MarketSessionRow>(`SELECT token_hash,user_id,round(extract(epoch from expires_at)*1000)::bigint::text AS expires_at_ms FROM marketplace_sessions WHERE expires_at > now()`),
       this.db.query<MarketCategoryRow>(`SELECT id,name,parent_id,sort_order,active,icon,attributes,capabilities,aliases FROM marketplace_categories ORDER BY sort_order ASC, id ASC`),
@@ -36,11 +37,12 @@ export class PgMarketplaceRepository {
       this.db.query<MarketStockMoveRow>(`SELECT id,product_id,store_id,round(extract(epoch from at)*1000)::bigint::text AS at_ms,kind,delta,on_hand_after,reason FROM marketplace_stock_moves ORDER BY at ASC, id ASC`),
       this.db.query<MarketStoreEventRow>(`SELECT id,store_id,round(extract(epoch from at)*1000)::bigint::text AS at_ms,actor,actor_name,kind,from_status,to_status,reason FROM marketplace_store_events ORDER BY at ASC, id ASC`),
       this.db.query<MarketModerationEventRow>(`SELECT id,product_id,round(extract(epoch from at)*1000)::bigint::text AS at_ms,actor,actor_name,decision,note,from_state FROM marketplace_moderation_events ORDER BY at ASC, id ASC`),
+      this.db.query<MarketProductImageRow>(`SELECT product_id,url,alt,position FROM marketplace_product_images ORDER BY product_id ASC, position ASC`).catch(() => ({ rows: [] as MarketProductImageRow[] })),
     ]);
     return {
       users: users.rows, sessions: sessions.rows,
       categories: categories.rows.map((r) => ({ ...r, capabilities: textArray(r.capabilities), aliases: textArray(r.aliases) })),
-      stores: stores.rows, products: products.rows, stock: stock.rows, moves: moves.rows, storeEvents: storeEvents.rows, modEvents: modEvents.rows,
+      stores: stores.rows, products: products.rows, stock: stock.rows, moves: moves.rows, storeEvents: storeEvents.rows, modEvents: modEvents.rows, productImages: images.rows,
     };
   }
 
@@ -77,11 +79,18 @@ export class PgMarketplaceRepository {
       [e.id,e.storeId,e.at,e.actor,e.actorName,e.kind,e.from,e.to,e.reason]);
   }
 
-  async saveProduct(p: { id:string; slug:string; storeId:string; title:string; description:string; categoryId:string; updatedAt:number; brand:string; attributes:unknown; priceMinor:number; currency:string; published:boolean; moderation:string; moderationNote:string|null; dimensionsMm:unknown; sku:string; lowStockAt:number }): Promise<void> {
+    async saveProduct(p: { id:string; slug:string; storeId:string; title:string; description:string; categoryId:string; updatedAt:number; brand:string; attributes:unknown; priceMinor:number; currency:string; published:boolean; moderation:string; moderationNote:string|null; dimensionsMm:unknown; sku:string; lowStockAt:number; images?: Array<{ url:string; alt:string }> }): Promise<void> {
     await this.db.query(`INSERT INTO marketplace_products (id,slug,store_id,title,description,category_id,updated_at,brand,attributes,price_minor,currency,published,moderation,moderation_note,dimensions_mm,sku,low_stock_at)
       VALUES ($1,$2,$3,$4,$5,$6,to_timestamp($7::double precision/1000),$8,$9::jsonb,$10,$11,$12,$13,$14,$15::jsonb,$16,$17)
       ON CONFLICT (id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,description=EXCLUDED.description,category_id=EXCLUDED.category_id,updated_at=EXCLUDED.updated_at,brand=EXCLUDED.brand,attributes=EXCLUDED.attributes,price_minor=EXCLUDED.price_minor,currency=EXCLUDED.currency,published=EXCLUDED.published,moderation=EXCLUDED.moderation,moderation_note=EXCLUDED.moderation_note,dimensions_mm=EXCLUDED.dimensions_mm,sku=EXCLUDED.sku,low_stock_at=EXCLUDED.low_stock_at`,
       [p.id,p.slug,p.storeId,p.title,p.description,p.categoryId,p.updatedAt,p.brand,JSON.stringify(p.attributes ?? {}),p.priceMinor,p.currency,p.published,p.moderation,p.moderationNote,p.dimensionsMm==null?null:JSON.stringify(p.dimensionsMm),p.sku,p.lowStockAt]);
+    if (p.images) {
+      await this.db.query(`DELETE FROM marketplace_product_images WHERE product_id=$1`, [p.id]);
+      for (let i = 0; i < p.images.length; i++) {
+        const img = p.images[i]!;
+        await this.db.query(`INSERT INTO marketplace_product_images (product_id,position,url,alt) VALUES ($1,$2,$3,$4) ON CONFLICT (product_id, position) DO UPDATE SET url=EXCLUDED.url, alt=EXCLUDED.alt`, [p.id, i, img.url, img.alt ?? ""]);
+      }
+    }
   }
 
   async saveStock(productId: string, onHand: number, reserved: number): Promise<void> {

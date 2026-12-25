@@ -10,7 +10,7 @@ export function ProductCard({ p }: { p: Product }) {
   return (
     <article className="group relative">
       <Link href={`/produits/${p.slug}`} className="block rounded-panel no-underline">
-        <ProductVisual title={p.title} icon={p.categoryIcon} className="transition-colors duration-base group-hover:bg-ocean-100" />
+        <ProductVisual title={p.title} icon={p.categoryIcon} imageUrl={p.images?.[0]?.url ?? null} className="transition-colors duration-base group-hover:bg-ocean-100" />
         <div className="mt-3 space-y-1.5">
           <p className="text-xs text-ink-mute">{p.store.name} · {p.store.city}</p>
           <h3 className="line-clamp-2 min-h-[2.6em] font-display text-base font-semibold leading-snug text-ink group-hover:text-ocean-700">{p.title}</h3>

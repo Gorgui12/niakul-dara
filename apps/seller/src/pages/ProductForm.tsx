@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ApiError, type AttributeDef, type AttributeValue, type OwnProduct, type StockMove } from "@nakul/api-client";
+import { ApiError, type AttributeDef, type AttributeValue, type OwnProduct, type ProductImage, type StockMove } from "@nakul/api-client";
 import { Alert, Button, Card, SelectField, TextArea, TextField, formatDate, formatMoney, useApi } from "@nakul/ui";
 import { Confirmed, Page, QueryBoundary, Section } from "../components/ui.js";
 
@@ -119,7 +119,7 @@ function Form({ initial, moves, onSaved }: { initial?: OwnProduct | undefined; m
         )}
         <Card className="space-y-3">
           <h2 className="text-lg font-semibold">Photos</h2>
-          <p className="text-sm text-ink-soft">Le téléversement de photos n'est pas encore disponible (service d'images non branché). Vos clients verront « Photo à venir » ; aucune image n'est stockée par cette page.</p>
+          {initial ? <ImagesEditor product={initial} /> : <p className="text-sm text-ink-soft">Enregistrez d'abord le produit, puis vous pourrez ajouter des photos (JPEG, PNG ou WebP, 5 Mo max, 8 photos).</p>}
         </Card>
         <Card className="space-y-3">
           <h2 className="text-lg font-semibold">Publication</h2>
@@ -183,3 +183,83 @@ export function ProductForm() {
   );
 }
 export { Section };
+
+
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error("Lecture du fichier impossible"));
+    r.readAsDataURL(file);
+  });
+}
+
+function ImagesEditor({ product }: { product: OwnProduct }) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const [items, setItems] = useState<ProductImage[]>(product.images ?? []);
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => { setItems(product.images ?? []); }, [product.images]);
+  const sync = (next: ProductImage[]) => { setItems(next); void qc.invalidateQueries({ queryKey: ["seller"] }); };
+  const upload = useMutation({
+    mutationFn: async (files: FileList) => {
+      let current = items;
+      for (const file of Array.from(files)) {
+        if (current.length >= 8) throw new Error("8 photos maximum.");
+        if (file.size > 5 * 1024 * 1024) throw new Error("Image trop volumineuse (5 Mo max).");
+        const dataUrl = await readAsDataUrl(file);
+        const p = await api.seller.uploadProductImage(product.id, dataUrl, product.title);
+        current = p.images ?? current;
+        setItems(current);
+      }
+      return current;
+    },
+    onSuccess: (next) => { setMsg(null); sync(next); },
+    onError: (e: unknown) => setMsg(e instanceof ApiError ? e.message : e instanceof Error ? e.message : "T?l?versement impossible"),
+  });
+  const saveOrder = useMutation({
+    mutationFn: (next: ProductImage[]) => api.seller.reorderProductImages(product.id, next),
+    onSuccess: (p) => { setMsg(null); sync(p.images ?? []); },
+    onError: (e: unknown) => setMsg(e instanceof ApiError ? e.message : "Enregistrement impossible"),
+  });
+  const remove = useMutation({
+    mutationFn: (url: string) => api.seller.deleteProductImage(product.id, url),
+    onSuccess: (p) => { setMsg(null); sync(p.images ?? []); },
+    onError: (e: unknown) => setMsg(e instanceof ApiError ? e.message : "Suppression impossible"),
+  });
+  const move = (i: number, dir: -1 | 1) => {
+    const j = i + dir; if (j < 0 || j >= items.length) return;
+    const next = items.slice();
+    const [it] = next.splice(i, 1);
+    if (it) next.splice(j, 0, it);
+    setItems(next);
+    saveOrder.mutate(next);
+  };
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-ink-soft">JPEG, PNG ou WebP. 5 Mo max par image, 8 maximum. La premi?re image est la photo principale.</p>
+      {msg && <Alert tone="danger">{msg}</Alert>}
+      {items.length > 0 ? (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {items.map((img, i) => (
+            <li key={img.url} className="space-y-2 rounded-lg border border-line p-2">
+              <img src={img.url} alt={img.alt || product.title} className="aspect-square w-full rounded-md object-cover bg-slate-100" loading="lazy" />
+              <p className="text-xs text-ink-mute">{i === 0 ? "Photo principale" : `Photo ${i + 1}`}</p>
+              <div className="flex flex-wrap gap-1">
+                <Button type="button" variant="ghost" disabled={i === 0 || saveOrder.isPending} onClick={() => move(i, -1)}>?</Button>
+                <Button type="button" variant="ghost" disabled={i === items.length - 1 || saveOrder.isPending} onClick={() => move(i, 1)}>?</Button>
+                <Button type="button" variant="ghost" disabled={remove.isPending} onClick={() => remove.mutate(img.url)}>Retirer</Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="text-sm text-ink-mute">Aucune photo pour l?instant. Vos clients verront ? Photo ? venir ?.</p>}
+      <div>
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" onChange={(e) => { if (e.target.files?.length) { void upload.mutateAsync(e.target.files).finally(() => { e.target.value = ""; }); } }} />
+          {upload.isPending ? "T?l?versement?" : "Ajouter des photos"}
+        </label>
+      </div>
+    </div>
+  );
+}

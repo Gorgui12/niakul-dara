@@ -1,4 +1,5 @@
 import { UNITECHPAY_DEFAULT_BASE_URL, type UnitechPayFeesPayer, type UnitechPayMode } from "@nakul/payments";
+import { cloudinaryConfigFromEnv, type CloudinaryConfig } from "./images-config.js";
 
 export type PaymentProviderKind = "fake" | "unitechpay";
 
@@ -40,6 +41,8 @@ export interface ServerConfig {
   databaseUrl: string | null;
   /** Taille maximale du pool PostgreSQL par instance (DATABASE_POOL_MAX). */
   databasePoolMax: number;
+  /** Stockage images produit (Cloudinary). Null = upload désactivé. */
+  cloudinary: CloudinaryConfig | null;
 }
 
 /**
@@ -114,11 +117,14 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
   const revalidateUrl = env["REVALIDATE_URL"];
   const revalidateSecret = env["REVALIDATE_SECRET"] ?? "";
   if (revalidateUrl && revalidateSecret.length < 16) problems.push("REVALIDATE_SECRET (au moins 16 caractères si REVALIDATE_URL est défini)");
+  let cloudinary: CloudinaryConfig | null = null;
+  try { cloudinary = cloudinaryConfigFromEnv(env); } catch (e) { problems.push((e as Error).message.replace("Configuration invalide : ", "")); }
   if (problems.length > 0) throw new Error(`Configuration invalide : ${problems.join(", ")}`);
   return {
     port, production: env["NODE_ENV"] === "production", tokenSecret, pspWebhookSecret, carrierWebhookSecret,
     allowedOrigins, devMode, revalidate: revalidateUrl ? { url: revalidateUrl, secret: revalidateSecret } : null,
     paymentProvider: paymentProvider ?? "fake", unitechPay, storefrontUrl,
     persistence: persistence ?? "memory", databaseUrl, databasePoolMax,
+    cloudinary,
   };
 }

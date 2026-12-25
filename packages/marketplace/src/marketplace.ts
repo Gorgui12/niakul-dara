@@ -57,6 +57,7 @@ export interface StoreEvent { id: string; storeId: string; at: number; actor: st
 /** Décision de modération sur un produit : conservée, jamais modifiée. */
 export interface ModerationEvent { id: string; productId: string; at: number; actor: string; actorName: string; decision: "APPROVED" | "REJECTED"; note: string; from: Moderation }
 export type Moderation = "PENDING" | "APPROVED" | "REJECTED";
+export interface ProductImage { url: string; alt: string }
 export interface Product {
   id: string; slug: string; storeId: string; title: string; description: string; /** Identifiant de la catégorie (feuille) dans la taxonomie : le nom affiché en est déduit. */ categoryId: string; updatedAt: number;
   /** Marque (facultative). */ brand: string;
@@ -68,6 +69,8 @@ export interface Product {
   sku: string;
   /** Seuil d'alerte : stock disponible ≤ seuil → « stock faible ». */
   lowStockAt: number;
+  /** Images produit (ordre d'affichage ; la première est la principale). */
+  images: ProductImage[];
 }
 type ProductFields = Omit<Product, "id" | "slug" | "updatedAt" | "storeId" | "moderation" | "moderationNote" | "currency">;
 /** Journal des mouvements de stock : append-only, jamais effacé par un ajustement. */
@@ -301,7 +304,7 @@ export class Marketplace {
     return {
       id: p.id, slug: p.slug, title: p.title, description: p.description, category: this.catName(p), categorySlug: p.categoryId, categoryPath: this.pathOf(p.categoryId), categoryIcon: this.taxonomy.get(p.categoryId)?.icon ?? "box", brand: p.brand, priceMinor: p.priceMinor, currency: p.currency,
       attributes: this.attributeList(p), experiences: this.experiencesOf(p),
-      dimensionsMm: p.dimensionsMm, available: this.o.inventory.available(p.id), updatedAt: p.updatedAt, store: { id: s.id, slug: s.slug, name: s.name, city: s.city },
+      dimensionsMm: p.dimensionsMm, available: this.o.inventory.available(p.id), updatedAt: p.updatedAt, images: p.images, store: { id: s.id, slug: s.slug, name: s.name, city: s.city },
     };
   }
 
@@ -655,7 +658,7 @@ export class Marketplace {
   }
   private persistProduct(p: Product): void {
     const db = this.o.store; if (!db) return;
-    this.background(db.saveProduct({ id: p.id, slug: p.slug, storeId: p.storeId, title: p.title, description: p.description, categoryId: p.categoryId, updatedAt: p.updatedAt, brand: p.brand, attributes: p.attributes, priceMinor: p.priceMinor, currency: p.currency, published: p.published, moderation: p.moderation, moderationNote: p.moderationNote, dimensionsMm: p.dimensionsMm, sku: p.sku, lowStockAt: p.lowStockAt }));
+    this.background(db.saveProduct({ id: p.id, slug: p.slug, storeId: p.storeId, title: p.title, description: p.description, categoryId: p.categoryId, updatedAt: p.updatedAt, brand: p.brand, attributes: p.attributes, priceMinor: p.priceMinor, currency: p.currency, published: p.published, moderation: p.moderation, moderationNote: p.moderationNote, dimensionsMm: p.dimensionsMm, sku: p.sku, lowStockAt: p.lowStockAt, images: p.images }));
   }
   private persistStock(productId: string): void {
     const db = this.o.store; if (!db) return;
@@ -705,12 +708,16 @@ export class Marketplace {
       for (const s of d.stores) this.stores.set(s.id, { id: s.id, slug: s.slug, ownerId: s.owner_id, name: s.name, city: s.city, status: s.status as StoreStatus, phone: s.phone, description: s.description, address: s.address, pickupNote: s.pickup_note, createdAt: Number(s.created_at_ms), reviewNote: s.review_note });
       for (const e of d.storeEvents) this.storeEvents.push({ id: e.id, storeId: e.store_id, at: Number(e.at_ms), actor: e.actor, actorName: e.actor_name, kind: e.kind as StoreEvent["kind"], from: e.from_status as StoreStatus, to: e.to_status as StoreStatus, reason: e.reason });
       for (const p of d.products) {
-        const prod: Product = { id: p.id, slug: p.slug, storeId: p.store_id, title: p.title, description: p.description, categoryId: p.category_id, updatedAt: Number(p.updated_at_ms), brand: p.brand, attributes: (p.attributes ?? {}) as Product["attributes"], priceMinor: Number(p.price_minor), currency: p.currency, published: p.published, moderation: p.moderation as Moderation, moderationNote: p.moderation_note, dimensionsMm: (p.dimensions_mm ?? null) as Product["dimensionsMm"], sku: p.sku, lowStockAt: p.low_stock_at };
+        const prod: Product = { id: p.id, slug: p.slug, storeId: p.store_id, title: p.title, description: p.description, categoryId: p.category_id, updatedAt: Number(p.updated_at_ms), brand: p.brand, attributes: (p.attributes ?? {}) as Product["attributes"], priceMinor: Number(p.price_minor), currency: p.currency, published: p.published, moderation: p.moderation as Moderation, moderationNote: p.moderation_note, dimensionsMm: (p.dimensions_mm ?? null) as Product["dimensionsMm"], sku: p.sku, lowStockAt: p.low_stock_at, images: [] as ProductImage[] };
         this.products.set(prod.id, prod);
       }
       for (const st of d.stock) this.o.inventory.restoreLine(st.product_id, st.on_hand, st.reserved);
       for (const m of d.moves) this.stockMoves.push({ id: m.id, productId: m.product_id, storeId: m.store_id, at: Number(m.at_ms), kind: m.kind as StockMove["kind"], delta: m.delta, onHandAfter: m.on_hand_after, reason: m.reason });
       for (const e of d.modEvents) this.modEvents.push({ id: e.id, productId: e.product_id, at: Number(e.at_ms), actor: e.actor, actorName: e.actor_name, decision: e.decision as ModerationEvent["decision"], note: e.note, from: e.from_state as Moderation });
+      const imgs = ((d as unknown as { productImages?: Array<{ product_id: string; url: string; alt: string; position: number }> }).productImages ?? []);
+      const byImg = new Map<string, ProductImage[]>();
+      for (const img of imgs) { const arr = byImg.get(img.product_id) ?? []; arr.push({ url: img.url, alt: img.alt ?? "" }); byImg.set(img.product_id, arr); }
+      for (const [pid, arr] of byImg) { const prod = this.products.get(pid); if (prod) prod.images = arr; }
     }
     if (this.o.finance) {
       for (const p of await this.o.finance.list()) this.o.payments.restore(p);
@@ -917,7 +924,7 @@ export class Marketplace {
   }
 
   private ownView(p: Product) {
-    return { ...p, category: this.catName(p), categoryPath: this.pathOf(p.categoryId), missingAttributes: this.missingRecommended(p), onHand: this.o.inventory.onHand(p.id), available: this.o.inventory.available(p.id), visibility: this.visibilityOf(p) };
+    return { ...p, category: this.catName(p), categoryPath: this.pathOf(p.categoryId), missingAttributes: this.missingRecommended(p), onHand: this.o.inventory.onHand(p.id), available: this.o.inventory.available(p.id), visibility: this.visibilityOf(p), images: p.images };
   }
 
   /** Pourquoi un produit est (ou n'est pas) visible sur la boutique : explication exacte pour le vendeur. */
@@ -937,7 +944,7 @@ export class Marketplace {
     return ok([...this.products.values()].filter((p) => p.storeId === s.value.id).map((p) => this.ownView(p)));
   }
 
-  private parseProduct(i: Partial<Record<string, unknown>>): Result<ProductFields> {
+  private parseProduct(i: Partial<Record<string, unknown>>): Result<Omit<ProductFields, "images"> & { images?: ProductImage[] }> {
     const title = typeof i["title"] === "string" ? i["title"].trim() : "";
     const description = typeof i["description"] === "string" ? i["description"].trim() : "";
     const catInput = typeof i["category"] === "string" ? i["category"].trim() : typeof i["categoryId"] === "string" ? i["categoryId"].trim() : "";
@@ -962,11 +969,29 @@ export class Marketplace {
       if (![length, width, height].every((v) => typeof v === "number" && Number.isInteger(v) && v > 0 && v < 100_000)) return fail("INVALID_INPUT", "Dimensions invalides (mm entiers > 0)");
       dimensionsMm = { length: length as number, width: width as number, height: height as number };
     }
-    const sku = typeof i["sku"] === "string" ? i["sku"].trim() : "";
+        const sku = typeof i["sku"] === "string" ? i["sku"].trim() : "";
     if (sku.length > 40) return fail("INVALID_INPUT", "Référence trop longue (40 caractères max)");
     const low = i["lowStockAt"] === undefined || i["lowStockAt"] === null || i["lowStockAt"] === "" ? 3 : i["lowStockAt"];
     if (typeof low !== "number" || !Number.isInteger(low) || low < 0 || low > 100_000) return fail("INVALID_INPUT", "Seuil d'alerte invalide");
-    return ok({ title, description, categoryId: cat.id, brand, attributes: attrs.value, priceMinor: price, published: i["published"] !== false, dimensionsMm, sku, lowStockAt: low });
+    let images: ProductImage[] | undefined;
+    if (i["images"] !== undefined) {
+      if (!Array.isArray(i["images"]) || i["images"].length > 8) return fail("INVALID_INPUT", "Images invalides (8 maximum)");
+      const seen = new Set<string>();
+      const out: ProductImage[] = [];
+      for (const raw of i["images"]) {
+        const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+        const url = typeof o["url"] === "string" ? o["url"].trim() : "";
+        const alt = typeof o["alt"] === "string" ? o["alt"].trim().slice(0, 120) : "";
+        let host = "";
+        try { const u = new URL(url); if (u.protocol !== "https:") return fail("INVALID_INPUT", "URL d'image invalide"); host = u.hostname.toLowerCase(); } catch { return fail("INVALID_INPUT", "URL d'image invalide"); }
+        if (host !== "res.cloudinary.com" && !host.endsWith(".cloudinary.com")) return fail("INVALID_INPUT", "Hôte d'image non autorisé");
+        if (seen.has(url)) continue;
+        seen.add(url);
+        out.push({ url, alt });
+      }
+      images = out;
+    }
+    return ok({ title, description, categoryId: cat.id, brand, attributes: attrs.value, priceMinor: price, published: i["published"] !== false, dimensionsMm, sku, lowStockAt: low, ...(images !== undefined ? { images } : {}) });
   }
 
   createProduct(user: User, input: Record<string, unknown>): Result<ReturnType<Marketplace["ownView"]>> {
@@ -992,7 +1017,8 @@ export class Marketplace {
     const stock = input["stock"];
     if (typeof stock !== "number" || !Number.isInteger(stock) || stock < 0 || stock > 100_000) return fail("INVALID_INPUT", "Stock invalide");
     if (this.skuTaken(store.id, parsed.value.sku)) return fail("CONFLICT", `La référence « ${parsed.value.sku} » existe déjà dans votre boutique`);
-    const p: Product = { id: this.id("prd"), slug: this.uniqueSlug(parsed.value.title, "produit", (x) => [...this.products.values()].some((q) => q.slug === x)), updatedAt: this.o.now(), storeId: store.id, currency: this.o.currency, moderation: "PENDING", moderationNote: null, ...parsed.value };
+    const { images = [], ...fields } = parsed.value;
+    const p: Product = { id: this.id("prd"), slug: this.uniqueSlug(fields.title, "produit", (x) => [...this.products.values()].some((q) => q.slug === x)), updatedAt: this.o.now(), storeId: store.id, currency: this.o.currency, moderation: "PENDING", moderationNote: null, ...fields, images };
     this.products.set(p.id, p);
     this.o.inventory.setOnHand(p.id, stock);
     this.logStock(p, "INITIAL", stock, "Stock initial à la création");
@@ -1007,6 +1033,31 @@ export class Marketplace {
     if (!s.ok) return s;
     const p = this.products.get(id);
     return p && p.storeId === s.value.id ? ok(p) : fail("NOT_FOUND", "Produit introuvable");
+  }
+
+  setProductImages(user: User, id: string, images: unknown): Result<ReturnType<Marketplace["ownView"]>> {
+    const p = this.ownedProduct(user, id);
+    if (!p.ok) return p;
+    const parsed = this.parseProduct({ ...p.value, category: p.value.categoryId, images });
+    if (!parsed.ok) return parsed;
+    p.value.images = parsed.value.images ?? [];
+    p.value.updatedAt = this.o.now();
+    this.persistProduct(p.value);
+    this.o.onCatalogChange?.(["catalog"]);
+    return ok(this.ownView(p.value));
+  }
+
+  addProductImage(user: User, id: string, image: ProductImage): Result<ReturnType<Marketplace["ownView"]>> {
+    const p = this.ownedProduct(user, id);
+    if (!p.ok) return p;
+    const next = [...p.value.images.filter((x) => x.url !== image.url), image].slice(0, 8);
+    return this.setProductImages(user, id, next);
+  }
+
+  removeProductImage(user: User, id: string, url: string): Result<ReturnType<Marketplace["ownView"]>> {
+    const p = this.ownedProduct(user, id);
+    if (!p.ok) return p;
+    return this.setProductImages(user, id, p.value.images.filter((x) => x.url !== url));
   }
 
   updateProduct(user: User, id: string, input: Record<string, unknown>): Result<ReturnType<Marketplace["ownView"]>> {

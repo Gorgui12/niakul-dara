@@ -46,11 +46,13 @@ export function productLd(p: Product) {
   // L'état n'est publié que s'il est renseigné par le vendeur : jamais « neuf » par défaut.
   const state = p.attributes.find((a) => a.key === "condition")?.value;
   const condition = state === "Neuf" ? "https://schema.org/NewCondition" : state === "Reconditionné" ? "https://schema.org/RefurbishedCondition" : state === "Occasion" ? "https://schema.org/UsedCondition" : null;
+  const image = p.images?.[0]?.url;
   return {
     "@context": "https://schema.org",
     "@type": "Product",
     name: p.title,
     ...(p.description ? { description: p.description } : {}),
+    ...(image ? { image: [image] } : {}),
     sku: p.id,
     category: p.categoryPath.map((c) => c.name).join(" > ") || p.category,
     ...(p.brand ? { brand: { "@type": "Brand", name: p.brand } } : {}),

@@ -6,6 +6,7 @@ import { breadcrumbLd, fcfa, productLd, productTitle, truncate } from "./seo";
 const product: Product = {
   id: "p1", slug: "canape-3-places", title: "Canapé 3 places", description: "Un canapé.", category: "Salon", categorySlug: "salon", categoryPath: [{ slug: "maison-ameublement", name: "Maison et ameublement" }, { slug: "salon", name: "Salon" }], categoryIcon: "home", brand: "", attributes: [], experiences: [],
   priceMinor: 250000, currency: "XOF", dimensionsMm: { length: 2000, width: 900, height: 850 }, available: 3, updatedAt: 1,
+  images: [],
   store: { id: "s1", slug: "maison", name: "Maison", city: "Dakar" },
 } as Product;
 

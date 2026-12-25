@@ -95,7 +95,7 @@ export interface RequestInfo {
  * brut pour la vérification de signature, aucune trace d'erreur interne n'est renvoyée.
  */
 export function createApp(deps: AppDeps) {
-  const maxBody = deps.maxBodyBytes ?? 1_000_000;
+  const maxBody = deps.maxBodyBytes ?? 8_000_000;
 
   const syncCases = async () => {
     const anomalies = deps.paymentAnomalies ? await deps.paymentAnomalies() : deps.payments.anomalies();

@@ -24,7 +24,7 @@ const order = (state: string, actions: SellerOrder["actions"] = []): SellerOrder
 });
 const prod = (o: Partial<CatalogItem> = {}): CatalogItem => ({
   id: "p1", slug: "lit", storeId: "s", title: "Lit double", description: "x".repeat(30), category: "Chambre", priceMinor: 195000, currency: "XOF", updatedAt: 1, published: true, moderation: "APPROVED", moderationNote: null,
-  categoryId: "chambre", categoryPath: [], brand: "", attributes: {}, missingAttributes: [], dimensionsMm: null, onHand: 4, available: 4, sku: "LIT-1", lowStockAt: 3, visibility: { live: true, reasons: [] }, sold: 2, ...o,
+  categoryId: "chambre", categoryPath: [], brand: "", attributes: {}, missingAttributes: [], dimensionsMm: null, onHand: 4, available: 4, sku: "LIT-1", lowStockAt: 3, visibility: { live: true, reasons: [] }, sold: 2, images: [], ...o,
 });
 const page = (items: CatalogItem[]) => ({ total: items.length, items, counts: { all: items.length, published: items.length, draft: 0, pending: 0, rejected: 0, out: 0, low: 0 } });
 const metrics = { orders: 0, retainedOrders: 0, grossMinor: 0, avgBasketMinor: null, settledNetMinor: 0, acceptanceRate: null, refusalRate: null, cancelledOrders: 0, returnRate: null, medianDecisionMs: null };

@@ -70,7 +70,7 @@ Erreurs : `{ "error": { "code", "message" } }`. 401 non connecté · 403 mauvais
 | Persistance PostgreSQL (`packages/db`) | Migrations testées, **non branchée** à l'API : tout redémarre à vide |
 | Plan de pièce (`packages/spatial`) | Démo autonome ; **non intégré** à la fiche produit (dimensions affichées seulement) |
 | Livraison : frais | Forfait provisoire de 2 000 FCFA par vendeur (grille La Poste en v2) |
-| Upload d'images | Absent : visuels de remplacement (aucune image distante) |
+| Upload d'images | Cloudinary c?t? vendeur (JPEG/PNG/WebP, 5 Mo, 8 max) ; non configur? = upload d?sactiv? |
 | Notifications e-mail/SMS | Absentes |
 | Admin : second approbateur | Un seul admin de test ; la double validation Ops exige deux comptes admin |
 

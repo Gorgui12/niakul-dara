@@ -9,6 +9,10 @@ export interface User {
     permissions?: string[];
 }
 export type StaffRole = "SUPER_ADMIN" | "OPERATIONS" | "CATALOG_MODERATOR" | "FINANCE" | "SUPPORT" | "LOGISTICS" | "AUDITOR";
+export interface ProductImage {
+    url: string;
+    alt: string;
+}
 export interface Dimensions {
     length: number;
     width: number;
@@ -57,6 +61,7 @@ export interface Product {
     dimensionsMm: Dimensions | null;
     available: number;
     updatedAt: number;
+    images: ProductImage[];
     store: {
         id: string;
         slug: string;
@@ -257,6 +262,7 @@ export interface OwnProduct {
     brand: string;
     attributes: Record<string, AttributeValue>;
     missingAttributes: string[];
+    images: ProductImage[];
 }
 export interface ProductInput {
     title: string;

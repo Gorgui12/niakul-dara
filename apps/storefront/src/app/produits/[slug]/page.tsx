@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const description = truncate(`${base} ${fcfa(p.priceMinor)}.${dims}`, 158);
   const title = productTitle(p);
   const url = `/produits/${p.slug}`;
-  const image = `${url}/opengraph-image`;
+  const image = p.images?.[0]?.url ?? `${url}/opengraph-image`;
   return {
     title,
     description,
