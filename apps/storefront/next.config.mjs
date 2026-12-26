@@ -5,9 +5,9 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   transpilePackages: ["@nakul/ui", "@nakul/api-client"],
-  // Hôtes d'images autorisés pour next/image (aucun tant que les vendeurs n'ont pas d'upload) : IMAGE_HOSTS=cdn.exemple.sn,...
+  // Hôtes d'images autorisés pour next/image (Cloudinary par défaut) : IMAGE_HOSTS=hôte1,hôte2
   images: {
-    remotePatterns: (process.env.IMAGE_HOSTS ?? "").split(",").map((h) => h.trim()).filter(Boolean).map((hostname) => ({ protocol: "https", hostname })),
+    remotePatterns: (process.env.IMAGE_HOSTS || "res.cloudinary.com").split(",").map((h) => h.trim()).filter(Boolean).map((hostname) => ({ protocol: "https", hostname })),
     formats: ["image/avif", "image/webp"],
   },
   webpack(config) {

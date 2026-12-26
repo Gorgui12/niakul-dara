@@ -8,7 +8,9 @@
 | `NEXT_PUBLIC_SITE_URL` | boutique (build) | URL publique (canoniques, sitemap, Open Graph). **Obligatoire en production** |
 | `REVALIDATE_SECRET` | boutique ET API | même valeur, ≥ 16 caractères |
 | `REVALIDATE_URL` | API | `https://<boutique>/api/revalidate` |
-| `IMAGE_HOSTS` | boutique | hôtes d'images autorisés (vide = aucun) |
+| `IMAGE_HOSTS` | boutique | hôtes d'images autorisés (`res.cloudinary.com` par défaut) |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | API | credentials d'upload signé vers Cloudinary ; obligatoires ensemble, sinon upload désactivé |
+| `CLOUDINARY_FOLDER` | API | dossier Cloudinary (défaut `nakul/products`) |
 | `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_CONTACT_PHONE` | boutique | coordonnées de `/contact` |
 | `NEXT_PUBLIC_GA_ID` | boutique | GA4, chargé après consentement uniquement |
 | `NEXT_PUBLIC_GSC_VERIFICATION` | boutique | balise de vérification Search Console |
@@ -51,4 +53,4 @@ Le navigateur appelle `/api/v1/*` sur le domaine de la boutique ; Next le rééc
 
 ## Avant le lancement public
 
-Contrôles SEO/UX ci-dessus validés ; jeu d'essai fictif à retirer ; pages légales à faire rédiger (`docs/NOTE-AVOCAT.md`) puis à passer en indexables ; coordonnées de contact ; images produit (upload + `IMAGE_HOSTS`) ; UnitechPay réel (`docs/UNITECHPAY.md`, `docs/MISE-EN-PRODUCTION.md`). La Poste et PayDunya sont reportés en v2.
+Contrôles SEO/UX ci-dessus validés ; jeu d'essai fictif à retirer ; pages légales à faire rédiger (`docs/NOTE-AVOCAT.md`) puis à passer en indexables ; coordonnées de contact ; images produit (variables `CLOUDINARY_*` sur l'API + `IMAGE_HOSTS` + photos téléversées) ; UnitechPay réel (`docs/UNITECHPAY.md`, `docs/MISE-EN-PRODUCTION.md`). La Poste et PayDunya sont reportés en v2.

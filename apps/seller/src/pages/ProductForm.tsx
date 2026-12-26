@@ -134,7 +134,9 @@ function Form({ initial, moves, onSaved }: { initial?: OwnProduct | undefined; m
       <aside className="space-y-4">
         <Card className="space-y-2" aria-label="Aperçu client">
           <p className="text-xs font-semibold uppercase text-ink-mute">Aperçu (ce que voit un client)</p>
-          <div className="grid aspect-[16/10] place-items-center rounded-lg bg-brand-50 text-xs font-medium text-brand-800">Photo à venir</div>
+          {initial?.images?.[0]?.url
+            ? <img src={initial.images[0].url} alt={w.title || initial.title} className="aspect-[16/10] w-full rounded-lg object-cover bg-brand-50" />
+            : <div className="grid aspect-[16/10] place-items-center rounded-lg bg-brand-50 text-xs font-medium text-brand-800">Photo à venir</div>}
           <p className="font-semibold">{w.title || "Titre du produit"}</p>
           <p className="text-sm text-ink-mute">{node ? node.path.join(" › ") : "Catégorie"}{w.brand ? ` · ${w.brand}` : ""}</p>
           <p className="tabular text-lg font-bold">{Number.isFinite(price) && price > 0 ? formatMoney(price) : "— FCFA"}</p>

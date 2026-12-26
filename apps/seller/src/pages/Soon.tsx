@@ -3,7 +3,6 @@ import { Page } from "../components/ui.js";
 
 /** Fonctions demandées mais NON disponibles : on dit ce qui manque, on ne simule rien. Contrats détaillés : docs/SELLER-CENTER.md. */
 const ITEMS: Array<{ name: string; why: string; need: string }> = [
-  { name: "Photos des produits", why: "Aucun service d'images n'est branché : les clients voient « Photo à venir ».", need: "Stockage média + endpoint d'upload sécurisé (type/taille contrôlés), ordre et image principale." },
   { name: "Variantes (taille, couleur…)", why: "Le modèle produit ne gère qu'un prix et un stock par produit.", need: "Modèle de variantes avec SKU, prix, stock et image par variante." },
   { name: "Prix promotionnels et promotions", why: "Il n'existe pas de moteur de promotions côté plateforme.", need: "Moteur de promotions (plafonds, dates, périmètre) validé côté serveur." },
   { name: "Avis clients", why: "La boutique ne collecte pas encore d'avis.", need: "Collecte d'avis après livraison, modération, droit de réponse du vendeur." },
