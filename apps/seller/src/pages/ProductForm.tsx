@@ -34,6 +34,8 @@ function Form({ initial, moves, onSaved }: { initial?: OwnProduct | undefined; m
   // La taxonomie vient du serveur : aucune catégorie ni aucun attribut n'est codé en dur dans ce formulaire.
   const tax = useQuery({ queryKey: ["taxonomy"], queryFn: () => api.taxonomy(), staleTime: 5 * 60_000 });
   const [attrs, setAttrs] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(initial?.attributes ?? {}).map(([k, v]) => [k, String(v)])));
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [photosError, setPhotosError] = useState<string | null>(null);
   const { register, handleSubmit, watch, formState: { errors, isDirty } } = useForm<V, unknown, Out>({
     resolver: zodResolver(schema),
     defaultValues: initial
@@ -47,7 +49,7 @@ function Form({ initial, moves, onSaved }: { initial?: OwnProduct | undefined; m
     return () => window.removeEventListener("beforeunload", h);
   }, [isDirty]);
   const m = useMutation({
-    mutationFn: (v: Out) => {
+    mutationFn: async (v: Out) => {
       const dimensionsMm = v.length && v.width && v.height ? { length: v.length, width: v.width, height: v.height } : null;
       const defs = tax.data?.find((c) => c.id === v.category)?.attributes ?? [];
       const attributes: Record<string, AttributeValue> = {};
@@ -58,7 +60,20 @@ function Form({ initial, moves, onSaved }: { initial?: OwnProduct | undefined; m
       }
       const body = { title: v.title, category: v.category, brand: v.brand, attributes, description: v.description, sku: v.sku, priceMinor: v.priceMinor, lowStockAt: v.lowStockAt, published: v.published, dimensionsMm };
       // En modification, le stock se corrige depuis l'écran Stock (avec justification) ; la fiche envoie la version lue pour éviter d'écraser un autre changement.
-      return initial ? api.seller.updateProduct(initial.id, { ...body, expectedUpdatedAt: initial.updatedAt }) : api.seller.createProduct({ ...body, stock: v.stock });
+      let saved = initial ? await api.seller.updateProduct(initial.id, { ...body, expectedUpdatedAt: initial.updatedAt }) : await api.seller.createProduct({ ...body, stock: v.stock });
+      setPhotosError(null);
+      if (!initial && pendingFiles.length > 0) {
+        for (const file of pendingFiles) {
+          try {
+            const dataUrl = await readAsDataUrl(file);
+            saved = await api.seller.uploadProductImage(saved.id, dataUrl, saved.title);
+          } catch (e) {
+            setPhotosError(`Produit enregistré, mais une photo n'a pas pu être envoyée : ${e instanceof ApiError ? e.message : e instanceof Error ? e.message : "erreur"}`);
+            break;
+          }
+        }
+      }
+      return saved;
     },
     onSuccess: (p) => { onSaved?.(p); void qc.invalidateQueries({ queryKey: ["seller"] }); if (!initial) nav(`/produits/${p.id}`, { replace: true, state: { created: true } }); },
   });
@@ -119,7 +134,30 @@ function Form({ initial, moves, onSaved }: { initial?: OwnProduct | undefined; m
         )}
         <Card className="space-y-3">
           <h2 className="text-lg font-semibold">Photos</h2>
-          {initial ? <ImagesEditor product={initial} /> : <p className="text-sm text-ink-soft">Enregistrez d'abord le produit, puis vous pourrez ajouter des photos (JPEG, PNG ou WebP, 5 Mo max, 8 photos).</p>}
+          {initial ? <ImagesEditor product={initial} /> : (
+            <div className="space-y-3">
+              <p className="text-sm text-ink-soft">JPEG, PNG ou WebP. 5 Mo max par image, 8 maximum. Les photos seront envoyées dès la création du produit.</p>
+              {photosError && <Alert tone="danger">{photosError}</Alert>}
+              {pendingFiles.length > 0 && (
+                <ul className="space-y-1 text-xs text-ink-soft">
+                  {pendingFiles.map((f, i) => <li key={`${f.name}-${i}`}>{f.name} ({Math.ceil(f.size / 1024)} Ko)</li>)}
+                </ul>
+              )}
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">
+                <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  e.target.value = "";
+                  if (!files.length) return;
+                  const bad = files.find((f) => f.size > 5 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(f.type));
+                  if (bad) { setPhotosError(`${bad.name} : JPEG, PNG ou WebP, 5 Mo maximum.`); return; }
+                  if (pendingFiles.length + files.length > 8) { setPhotosError("8 photos maximum."); return; }
+                  setPhotosError(null);
+                  setPendingFiles((prev) => [...prev, ...files]);
+                }} />
+                {pendingFiles.length > 0 ? "Ajouter d'autres photos" : "Choisir des photos"}
+              </label>
+            </div>
+          )}
         </Card>
         <Card className="space-y-3">
           <h2 className="text-lg font-semibold">Publication</h2>
@@ -136,7 +174,7 @@ function Form({ initial, moves, onSaved }: { initial?: OwnProduct | undefined; m
           <p className="text-xs font-semibold uppercase text-ink-mute">Aperçu (ce que voit un client)</p>
           {initial?.images?.[0]?.url
             ? <img src={initial.images[0].url} alt={w.title || initial.title} className="aspect-[16/10] w-full rounded-lg object-cover bg-brand-50" />
-            : <div className="grid aspect-[16/10] place-items-center rounded-lg bg-brand-50 text-xs font-medium text-brand-800">Photo à venir</div>}
+            : <div className="grid aspect-[16/10] place-items-center rounded-lg bg-brand-50 text-xs font-medium text-brand-800">{pendingFiles.length > 0 ? `${pendingFiles.length} photo${pendingFiles.length > 1 ? "s" : ""} sélectionnée${pendingFiles.length > 1 ? "s" : ""}` : "Photo à venir"}</div>}
           <p className="font-semibold">{w.title || "Titre du produit"}</p>
           <p className="text-sm text-ink-mute">{node ? node.path.join(" › ") : "Catégorie"}{w.brand ? ` · ${w.brand}` : ""}</p>
           <p className="tabular text-lg font-bold">{Number.isFinite(price) && price > 0 ? formatMoney(price) : "— FCFA"}</p>
