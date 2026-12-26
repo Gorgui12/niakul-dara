@@ -48,6 +48,10 @@ describe("productLd", () => {
     expect(ld.additionalProperty).toEqual([{ "@type": "PropertyValue", name: "État", value: "Reconditionné" }, { "@type": "PropertyValue", name: "Stockage", value: "64 Go" }]);
     expect(ld.offers.itemCondition).toBe("https://schema.org/RefurbishedCondition");
   });
+  it("publie l'image du vendeur avec une transformation de largeur", () => {
+    const ld = productLd({ ...product, images: [{ url: "https://res.cloudinary.com/nakul-demo/image/upload/v1/nakul/products/p1/abc.png", alt: "Canapé" }] });
+    expect(ld.image).toEqual(["https://res.cloudinary.com/nakul-demo/image/upload/f_auto,q_auto,w_1200/v1/nakul/products/p1/abc.png"]);
+  });
   it("omet la description et les dimensions absentes", () => {
     const ld = productLd({ ...product, description: "", dimensionsMm: null } as Product);
     expect(ld).not.toHaveProperty("description");

@@ -27,7 +27,16 @@ export function ProductDetail() {
               <div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="text-xl font-bold">{p.title}</h2><p className="text-sm text-ink-soft"><Link className="underline" to={`/boutiques/${d.store.id}`}>{d.store.name}</Link> · {p.category} · <span className="tabular">{formatMoney(p.priceMinor, p.currency)}</span> · SKU {p.sku || "—"}</p></div><Badge tone={MODERATION[p.moderation].tone}>{MODERATION[p.moderation].label}</Badge></div>
               <p className="whitespace-pre-line text-sm">{p.description || "Aucune description."}</p>
               {p.dimensionsMm && <p className="text-xs text-ink-mute">Dimensions : {p.dimensionsMm.length} × {p.dimensionsMm.width} × {p.dimensionsMm.height} mm</p>}
-              <p className="text-xs text-ink-mute">Stock disponible : {p.available} · modifié {dateTime(p.updatedAt)} · images : non gérées par la plateforme pour l'instant</p>
+              <p className="text-xs text-ink-mute">Stock disponible : {p.available} · modifié {dateTime(p.updatedAt)} · {p.images.length} photo{p.images.length > 1 ? "s" : ""}</p>
+              {p.images.length > 0 && (
+                <ul className="grid grid-cols-2 gap-2 pt-2 sm:grid-cols-4" aria-label="Photos du produit">
+                  {p.images.map((img, i) => (
+                    <li key={img.url} className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                      <img src={img.url} alt={img.alt || `${p.title} — photo ${i + 1}`} loading="lazy" className="aspect-square w-full object-cover" />
+                    </li>
+                  ))}
+                </ul>
+              )}
               <p className="text-sm">{p.visibility.live ? "Visible sur la boutique." : `Non visible : ${p.visibility.reasons.join(" ")}`}</p>
               {p.moderationNote && <Alert tone="warning">Motif enregistré : {p.moderationNote}</Alert>}
               {done && <Alert tone="success">{done}</Alert>}

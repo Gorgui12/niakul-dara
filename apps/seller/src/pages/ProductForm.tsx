@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ApiError, type AttributeDef, type AttributeValue, type OwnProduct, type ProductImage, type StockMove } from "@nakul/api-client";
+import { ApiError, cloudinaryDisplayUrl, type AttributeDef, type AttributeValue, type OwnProduct, type ProductImage, type StockMove } from "@nakul/api-client";
 import { Alert, Button, Card, SelectField, TextArea, TextField, formatDate, formatMoney, useApi } from "@nakul/ui";
 import { Confirmed, Page, QueryBoundary, Section } from "../components/ui.js";
 
@@ -25,6 +25,7 @@ type V = z.input<typeof schema>;
 type Out = z.output<typeof schema>;
 
 const KIND: Record<StockMove["kind"], string> = { INITIAL: "Stock initial", ADJUSTMENT: "Ajustement", SALE: "Vente (colis collecté)" };
+const photoUrl = (url: string) => cloudinaryDisplayUrl(url, 800) ?? url;
 
 function Form({ initial, moves, onSaved }: { initial?: OwnProduct | undefined; moves?: StockMove[] | undefined; onSaved?: (p: OwnProduct) => void }) {
   const api = useApi();
@@ -173,7 +174,7 @@ function Form({ initial, moves, onSaved }: { initial?: OwnProduct | undefined; m
         <Card className="space-y-2" aria-label="Aperçu client">
           <p className="text-xs font-semibold uppercase text-ink-mute">Aperçu (ce que voit un client)</p>
           {initial?.images?.[0]?.url
-            ? <img src={initial.images[0].url} alt={w.title || initial.title} className="aspect-[16/10] w-full rounded-lg object-cover bg-brand-50" />
+            ? <img src={photoUrl(initial.images[0].url)} alt={initial.images[0].alt || w.title || initial.title} className="aspect-[16/10] w-full rounded-lg object-cover bg-brand-50" />
             : <div className="grid aspect-[16/10] place-items-center rounded-lg bg-brand-50 text-xs font-medium text-brand-800">{pendingFiles.length > 0 ? `${pendingFiles.length} photo${pendingFiles.length > 1 ? "s" : ""} sélectionnée${pendingFiles.length > 1 ? "s" : ""}` : "Photo à venir"}</div>}
           <p className="font-semibold">{w.title || "Titre du produit"}</p>
           <p className="text-sm text-ink-mute">{node ? node.path.join(" › ") : "Catégorie"}{w.brand ? ` · ${w.brand}` : ""}</p>
@@ -283,7 +284,7 @@ function ImagesEditor({ product }: { product: OwnProduct }) {
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {items.map((img, i) => (
             <li key={img.url} className="space-y-2 rounded-lg border border-line p-2">
-              <img src={img.url} alt={img.alt || product.title} className="aspect-square w-full rounded-md object-cover bg-slate-100" loading="lazy" />
+              <img src={photoUrl(img.url)} alt={img.alt || product.title} className="aspect-square w-full rounded-md object-cover bg-slate-100" loading="lazy" />
               <p className="text-xs text-ink-mute">{i === 0 ? "Photo principale" : `Photo ${i + 1}`}</p>
               <div className="flex flex-wrap gap-1">
                 <Button type="button" variant="ghost" disabled={i === 0 || saveOrder.isPending} onClick={() => move(i, -1)}>?</Button>

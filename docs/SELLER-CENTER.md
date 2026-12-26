@@ -55,7 +55,6 @@ Navigation clavier, `<dialog>` pour confirmations, graphiques SVG avec résumé 
 ## Contrats manquants (non simulés)
 | Fonction | Ce qu'il faut côté plateforme |
 |---|---|
-| Photos produit | stockage média, upload sécurisé, ordre/image principale |
 | Variantes | modèle avec SKU, prix, stock, image par variante |
 | Promotions / prix barrés | moteur de promotions validé serveur |
 | Avis clients | collecte après livraison, modération, droit de réponse |

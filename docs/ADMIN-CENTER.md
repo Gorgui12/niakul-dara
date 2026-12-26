@@ -81,7 +81,7 @@ Corrigé : permissions serveur sur toutes les routes ; refus audités ; masquage
 Restant : persistance en mémoire (rien ne survit à un redémarrage) ; identifiant de requête et IP absents du journal ; garde « dernier super-admin » présente mais inatteignable (l'auto-révocation est déjà refusée) ; pas de double authentification du personnel ; pas d'identifiant de corrélation.
 
 ## 6. Non branché (documenté, non simulé)
-Remboursements automatiques (l'exécution d'une décision enregistre une référence, elle n'appelle aucun prestataire), produits signalés, images produit, KYC vendeur, transporteur réel, invitation du personnel, notifications push, IA. Liste affichée sur `/bientot`.
+Remboursements automatiques (l'exécution d'une décision enregistre une référence, elle n'appelle aucun prestataire), produits signalés, KYC vendeur, transporteur réel, invitation du personnel, notifications push, IA. Liste affichée sur `/bientot`.
 Le **centre de support** est désormais branché (`packages/support`) : dossiers client/vendeur, cycle de vie, priorités, SLA, médiation (décisions + quatre yeux + exécution) et base d'aide. Limites assumées : persistance en mémoire, notifications **in-app** seulement (pas d'e-mail/SMS), pièces jointes en JSON base64 (pas de stockage fichier), aucune IA décisionnaire.
 Les **lots de reversement** (`/finances/versements`) et le **rapprochement prestataire** (`/finances/rapprochement`) sont désormais exposés (import de relevé JSON, résolution tracée). Limite assumée : **aucun prestataire réel** — la transmission n'est pas un paiement, `markPaid` enregistre une référence fournie par un humain.
 

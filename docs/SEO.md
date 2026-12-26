@@ -37,7 +37,7 @@ Redirections permanentes (308) : `/produits/<id>` → `/produits/<slug>` ; `/cat
 
 - Titre produit : `Prix <montant> FCFA — <titre du produit>` (`productTitle` dans `src/lib/seo.ts`) ; `og:image:alt` reprend le titre réel renvoyé par l'API.
 - Image Open Graph par défaut : `src/app/opengraph-image.tsx`, reprise par les pages qui ne définissent pas la leur ; catégories et guides la déclarent explicitement.
-- L'image Open Graph d'un produit reste générée par `next/og` (aucune image distante) : titre, prix, vendeur. Les deux routes `opengraph-image` déclarent `runtime = "edge"` pour éviter un échec de chargement des polices au prerender sur Windows.
+- L'image Open Graph d'un produit utilise la photo principale si le vendeur en a téléversé une, recadrée en `1200×630` par transformation Cloudinary (`c_fill,g_auto,w_1200,h_630,q_auto,f_jpg`) pour correspondre aux dimensions déclarées ; sinon elle retombe sur l'image générée par `next/og` (titre, prix, vendeur). Les deux routes `opengraph-image` déclarent `runtime = "edge"` pour éviter un échec de chargement des polices au prerender sur Windows.
 
 ## 5. Données structurées (JSON-LD)
 
@@ -49,7 +49,7 @@ Redirections permanentes (308) : `/produits/<id>` → `/produits/<slug>` ; `/cat
 | Article | guides | titre, dates de publication/mise à jour réelles |
 
 **Jamais** : note, avis, marque, GTIN, image, livraison ou retours inventés. Sérialisation sûre (`<`, `>`, `&`, U+2028/2029 échappés), testée avec un contenu hostile.
-**Limite d'éligibilité** : les résultats enrichis « produit/marchand » de Google demandent en pratique une image, souvent des informations de livraison et de retour structurées (OfferShippingDetails, MerchantReturnPolicy) et peuvent exiger un compte Merchant Center. Tant que les vendeurs ne peuvent pas téléverser d'images, `image` est omis : la page reste valide pour Schema.org mais **n'est pas garantie** d'obtenir un résultat enrichi. Aucune FAQ en JSON-LD (Google a restreint ces résultats). À valider avec le Test des résultats enrichis une fois le domaine public (outil non exécutable ici).
+**Limite d'éligibilité** : les résultats enrichis « produit/marchand » de Google demandent en pratique une image, souvent des informations de livraison et de retour structurées (OfferShippingDetails, MerchantReturnPolicy) et peuvent exiger un compte Merchant Center. `image` n'est publié que si une photo a été téléversée ; sans photo, la page reste valide pour Schema.org mais **n'est pas garantie** d'obtenir un résultat enrichi. Aucune FAQ en JSON-LD (Google a restreint ces résultats). À valider avec le Test des résultats enrichis une fois le domaine public (outil non exécutable ici).
 
 ## 6. robots.txt et sitemap
 
@@ -87,7 +87,7 @@ Build de production, Chromium local, émulation Pixel 5, **réseau non limité**
 (Mesures refaites après la refonte de la boutique, avec le jeu d'essai de démonstration ; l'accueil et les listes sont plus riches qu'avant, d'où un HTML plus lourd.)
 
 \* Chiffres variables d'un chargement à l'autre (préchargements et chunks partagés) : à lire comme un ordre de grandeur. JS partagé de première charge : 87 ko (rapport `next build`).
-**Ce que ces chiffres ne prouvent pas** : ils ne sont pas des données terrain (CrUX), ne simulent ni réseau 3G/4G ni appareil modeste, et il n'y a pas d'images produit (placeholders). L'INP n'est pas mesuré de façon fiable par ce script (aucune valeur exploitable) : à mesurer en conditions réelles. Next/image est configuré (`IMAGE_HOSTS`, AVIF/WebP) mais inutilisé tant qu'il n'y a pas d'upload d'images. Deux polices variables auto-hébergées (`next/font/local`, `display: swap`, sous-ensemble latin) : aucun appel à un service tiers. Le tunnel de commande n'a pas été alourdi.
+**Ce que ces chiffres ne prouvent pas** : ils ne sont pas des données terrain (CrUX), ne simulent ni réseau 3G/4G ni appareil modeste, et le jeu d'essai mesuré n'a pas de photos téléversées (placeholders). L'INP n'est pas mesuré de façon fiable par ce script (aucune valeur exploitable) : à mesurer en conditions réelles. Next/image est configuré (`IMAGE_HOSTS`, AVIF/WebP) et utilisé dès qu'une photo est présente. Deux polices variables auto-hébergées (`next/font/local`, `display: swap`, sous-ensemble latin) : aucun appel à un service tiers. Le tunnel de commande n'a pas été alourdi.
 
 ## 10. Vérifications automatiques
 

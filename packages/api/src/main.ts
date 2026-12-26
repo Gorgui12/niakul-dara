@@ -82,6 +82,7 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
   const country = getCountryConfig("SN");
   const market = new Marketplace({
     onCatalogChange: notifyStorefront,
+    ...(cfg.cloudinary ? { cloudinaryCloudName: cfg.cloudinary.cloudName } : {}),
     now, inventory, payments,
     ...(injected?.finance ? { finance: injected.finance } : {}),
     ...(injected?.orders ? { orders: injected.orders } : {}),
@@ -158,7 +159,7 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
       // Wave et Orange Money via UnitechPay quand le prestataire réel est actif ; vide en mode factice.
       paymentMethods,
       test: cfg.devMode && provider instanceof FakeProvider ? { provider, now } : null,
-      limits: { auth: new RateLimiter(10, 0.2, now), checkout: new RateLimiter(10, 0.5, now) },
+      limits: { auth: new RateLimiter(10, 0.2, now), checkout: new RateLimiter(10, 0.5, now), images: new RateLimiter(20, 0.5, now) },
       applyEffects: (e) => market.applyEffects(e),
       flushOps,
       opsSummary: async (u) => { const r = opsRoleOf(u.staffRole); if (!r) return null; const q = await ops.queue({ id: u.id, role: r }); return { open: q.length, overdue: q.filter((c) => now() > c.dueAt).length }; },

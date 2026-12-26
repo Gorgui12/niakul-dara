@@ -1,3 +1,5 @@
+import type { SqlDatabase } from "./pg-tx.js";
+
 /** Port générique d'état sérialisable consommé par les services à état en mémoire. */
 export interface StatePort {
   load(): unknown;

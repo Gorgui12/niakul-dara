@@ -1,6 +1,6 @@
-import Image from "next/image";
 import type { ReactNode } from "react";
 import { cx } from "./kit";
+import { ProductPhoto } from "./product-photo";
 
 /** Cote : rep?re de dimension (motif signature). `label` est le texte port? par le trait. */
 export function Cote({ label, className }: { label: ReactNode; className?: string }) {
@@ -38,21 +38,22 @@ export function Glyph({ icon, className }: { icon: string | undefined; className
  * Visuel produit : photo r?elle (Cloudinary) si disponible, sinon silhouette de remplacement.
  * Le remplacement est annonc? comme tel et ne pr?tend jamais montrer le produit.
  */
-export function ProductVisual({ title, icon, imageUrl, className, ratio = "4/3", sizes }: { title: string; icon?: string | undefined; imageUrl?: string | null; className?: string; ratio?: "4/3" | "1/1"; sizes?: string }) {
+export function ProductVisual({ title, icon, imageUrl, alt, className, ratio = "4/3", sizes, priority }: { title: string; icon?: string | undefined; imageUrl?: string | null; alt?: string | undefined; className?: string; ratio?: "4/3" | "1/1"; sizes?: string; priority?: boolean }) {
   const box = cx("relative flex items-center justify-center overflow-hidden rounded-ctl bg-ocean-50 text-ocean-600", ratio === "1/1" ? "aspect-square" : "aspect-[4/3]", className);
+  const fallback = (
+    <div role="img" aria-label={`Photo à venir : ${title}`} className={box}>
+      <Glyph icon={icon} className="h-1/2 w-1/2" />
+      <span className="absolute bottom-1.5 left-2 text-xs font-medium text-ocean-800">Photo à venir</span>
+    </div>
+  );
   if (imageUrl) {
     return (
       <div className={box}>
-        <Image src={imageUrl} alt={title} fill sizes={sizes ?? "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"} className="object-cover transition-transform duration-base group-hover:scale-[1.02]" />
+        <ProductPhoto src={imageUrl} alt={alt === undefined ? title : alt} sizes={sizes ?? "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"} priority={priority} className="object-cover transition-transform duration-base group-hover:scale-[1.02]" fallback={fallback} />
       </div>
     );
   }
-  return (
-    <div role="img" aria-label={`Photo ? venir : ${title}`} className={box}>
-      <Glyph icon={icon} className="h-1/2 w-1/2" />
-      <span className="absolute bottom-1.5 left-2 text-xs font-medium text-ocean-800">Photo ? venir</span>
-    </div>
-  );
+  return fallback;
 }
 
 /** Prix : montant en police d'affichage, devise en retrait. Aucun faux prix barr? : il n'existe pas de promotion dans les donn?es. */

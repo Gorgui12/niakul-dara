@@ -155,6 +155,8 @@ export interface MarketplaceOptions {
   onCatalogChange?: (tags: string[]) => void;
   /** Journal d'audit des actions du personnel (branché sur le journal chaîné du Centre d'opérations). */
   audit?: (e: { actor: string; action: string; subject: string; detail: string }) => void;
+  /** Nom de cloud Cloudinary autorisé pour les URL d'images produit. */
+  cloudinaryCloudName?: string;
   /** Seuils de retard par état de colis (ms). Valeurs techniques par défaut, à valider par le métier. */
   delayMs?: Partial<Record<SellerOrderState, number>>;
   onAttention?: (c: { source: "PAYMENT" | "DISPUTE" | "SHIPMENT" | "MANUAL"; sourceId: string; kind: string; detail: string; orderId: string; amountMinor: number }) => void;
@@ -982,9 +984,12 @@ export class Marketplace {
         const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
         const url = typeof o["url"] === "string" ? o["url"].trim() : "";
         const alt = typeof o["alt"] === "string" ? o["alt"].trim().slice(0, 120) : "";
-        let host = "";
-        try { const u = new URL(url); if (u.protocol !== "https:") return fail("INVALID_INPUT", "URL d'image invalide"); host = u.hostname.toLowerCase(); } catch { return fail("INVALID_INPUT", "URL d'image invalide"); }
-        if (host !== "res.cloudinary.com" && !host.endsWith(".cloudinary.com")) return fail("INVALID_INPUT", "Hôte d'image non autorisé");
+        let u: URL;
+        try { u = new URL(url); } catch { return fail("INVALID_INPUT", "URL d'image invalide"); }
+        const parts = u.pathname.split("/").filter(Boolean);
+        if (u.protocol !== "https:" || u.hostname !== "res.cloudinary.com" || u.username || u.password || u.port || u.search || u.hash || !url.startsWith("https://res.cloudinary.com/")) return fail("INVALID_INPUT", "URL d'image invalide");
+        if (parts[1] !== "image" || parts[2] !== "upload" || parts.length < 4) return fail("INVALID_INPUT", "URL d'image invalide");
+        if (this.o.cloudinaryCloudName && parts[0] !== this.o.cloudinaryCloudName) return fail("INVALID_INPUT", "Hôte d'image non autorisé");
         if (seen.has(url)) continue;
         seen.add(url);
         out.push({ url, alt });

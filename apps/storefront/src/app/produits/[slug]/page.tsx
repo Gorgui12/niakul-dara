@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { ProductVisual, Cote } from "@/ui";
+import { cloudinaryOgImageUrl } from "@nakul/api-client";
+import { Cote } from "@/ui";
 import { BuyInfo } from "@/components/BuyInfo";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { ProductGrid } from "@/components/ProductCard";
@@ -10,6 +11,7 @@ import { getProduct, getProducts } from "@/lib/api";
 import { JsonLd } from "@/lib/jsonld";
 import { fcfa, productLd, productTitle, truncate } from "@/lib/seo";
 import { ProductBuy } from "./ProductBuy";
+import { ProductGallery } from "./ProductGallery";
 
 type Props = { params: { slug: string } };
 export const revalidate = 60;
@@ -28,7 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const description = truncate(`${base} ${fcfa(p.priceMinor)}.${dims}`, 158);
   const title = productTitle(p);
   const url = `/produits/${p.slug}`;
-  const image = p.images?.[0]?.url ?? `${url}/opengraph-image`;
+  const image = (p.images?.[0]?.url ? cloudinaryOgImageUrl(p.images[0].url) : null) ?? `${url}/opengraph-image`;
   return {
     title,
     description,
@@ -51,8 +53,7 @@ export default async function ProductPage({ params }: Props) {
       <TrackOnMount event="view_item" params={{ currency: p.currency, value: p.priceMinor, items: [{ item_id: p.id, item_name: p.title, item_category: p.category, price: p.priceMinor }] }} />
       <div className="grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:gap-12">
         <div>
-          {/* Galerie : une seule image de remplacement tant que les vendeurs ne téléversent pas de photos ; la structure accueillera plusieurs images. */}
-          <ProductVisual title={p.title} icon={p.categoryIcon} ratio="4/3" className="!aspect-[16/10] !rounded-panel sm:!aspect-[4/3]" />
+          <ProductGallery images={p.images ?? []} title={p.title} icon={p.categoryIcon} />
           {d && <div className="mt-4 flex justify-center"><Cote label={`${mm10(d.length)} × ${mm10(d.width)} × ${mm10(d.height)} cm (L × l × H)`} className="!text-sm" /></div>}
         </div>
         <div className="space-y-6">

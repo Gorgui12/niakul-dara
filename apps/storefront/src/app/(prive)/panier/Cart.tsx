@@ -41,7 +41,7 @@ export function CartPage() {
               <li key={l.id}>
                 <Card className="space-y-3">
                   <div className="flex gap-3 sm:gap-4">
-                    <ProductVisual title={l.title} icon={l.categoryIcon} className="!aspect-square w-20 shrink-0 sm:w-28" />
+                    <ProductVisual title={l.title} icon={l.categoryIcon} imageUrl={l.images?.[0]?.url ?? null} alt={l.images?.[0]?.alt} className="!aspect-square w-20 shrink-0 sm:w-28" sizes="112px" />
                     <div className="min-w-0 flex-1">
                       <Link href={`/produits/${l.slug}`} className="font-display font-semibold text-ink no-underline hover:text-ocean-700">{l.title}</Link>
                       <p className="text-xs text-ink-mute">{l.store.name} · {l.store.city}</p>

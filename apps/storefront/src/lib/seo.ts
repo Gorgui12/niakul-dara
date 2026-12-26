@@ -1,4 +1,4 @@
-import type { Product } from "@nakul/api-client";
+import { cloudinaryDisplayUrl, type Product } from "@nakul/api-client";
 import { absoluteUrl, SITE_NAME } from "./site";
 
 export const truncate = (s: string, max: number) => {
@@ -39,14 +39,14 @@ export const websiteLd = () => ({
 /**
  * Product + Offer à partir des SEULES données renvoyées par l'API (les mêmes que celles affichées).
  * Aucune note ni aucun avis : le modèle n'en contient pas, donc rien n'est inventé. Marque, état et caractéristiques ne sont publiés que s'ils sont renseignés.
- * Pas d'image : tant que les vendeurs ne peuvent pas en téléverser, `image` est omis (Google le recommande mais ne l'exige
- * pas pour un Product sans résultat enrichi « marchand » ; voir docs/SEO.md pour la limite d'éligibilité).
+ * L'image est publiée uniquement si le vendeur en a téléversé une ; sinon `image` est omis.
  */
 export function productLd(p: Product) {
   // L'état n'est publié que s'il est renseigné par le vendeur : jamais « neuf » par défaut.
   const state = p.attributes.find((a) => a.key === "condition")?.value;
   const condition = state === "Neuf" ? "https://schema.org/NewCondition" : state === "Reconditionné" ? "https://schema.org/RefurbishedCondition" : state === "Occasion" ? "https://schema.org/UsedCondition" : null;
-  const image = p.images?.[0]?.url;
+  const rawImage = p.images?.[0]?.url;
+  const image = rawImage ? cloudinaryDisplayUrl(rawImage, 1200) ?? rawImage : null;
   return {
     "@context": "https://schema.org",
     "@type": "Product",

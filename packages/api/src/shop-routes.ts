@@ -9,7 +9,7 @@ import type { PaymentInitiation } from "./payment-runtime.js";
 import { supportRoute } from "./support-routes.js";
 import type { RateLimiter } from "./rate-limit.js";
 import type { CloudinaryConfig } from "./images-config.js";
-import { decodeDataImage, uploadProductImage } from "./images.js";
+import { decodeDataImage, deleteProductImage, uploadProductImage } from "./images.js";
 
 export interface ShopDeps {
   market: Marketplace;
@@ -33,7 +33,7 @@ export interface ShopDeps {
    * `null` en production : ces routes n'existent alors pas.
    */
   test: { provider: FakeProvider; now: () => number } | null;
-  limits?: { auth?: RateLimiter; checkout?: RateLimiter };
+  limits?: { auth?: RateLimiter; checkout?: RateLimiter; images?: RateLimiter };
   /** Moyens de paiement réellement configurés (vide tant qu'aucun prestataire réel n'est branché). */
   paymentMethods: Array<{ id: string; label: string }>;
   applyEffects: (e: Parameters<Marketplace["applyEffects"]>[0]) => void;
@@ -57,6 +57,12 @@ const obj = (v: unknown): Record<string, unknown> => (v !== null && typeof v ===
 const s = (v: unknown) => (typeof v === "string" ? v : "");
 const pick = <T extends object>(o: { [K in keyof T]: T[K] | undefined }): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 const num = (v: string | undefined) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : undefined);
+const deleteRemovedImages = (cfg: CloudinaryConfig | null | undefined, before: { images: Array<{ url: string }> }, after: { images: Array<{ url: string }> }) => {
+  if (!cfg) return;
+  const kept = new Set(after.images.map((i) => i.url));
+  const removed = before.images.filter((i) => !kept.has(i.url)).map((i) => i.url);
+  if (removed.length) void Promise.all(removed.map((url) => deleteProductImage(cfg, url)));
+};
 
 export function readCookie(header: string | undefined, name: string): string | undefined {
   for (const part of (header ?? "").split(";")) {
@@ -268,24 +274,46 @@ async function shopRouteInner(req: RequestInfo, d: ShopDeps): Promise<ApiRespons
     if ((m = /^\/api\/v1\/seller\/orders\/([^/]+)$/.exec(path)) && method === "GET") return done(fromResult((await M.sweep(), M.sellerOrder(u, decodeURIComponent(m[1]!)))));
 
     if ((m = /^\/api\/v1\/seller\/products\/([^/]+)\/images$/.exec(path)) && method === "POST") {
-      if (!d.cloudinary) return done(err(503, "IMAGES_UNAVAILABLE", "T?l?versement d'images non configur?"));
+      if (!d.cloudinary) return done(err(503, "IMAGES_UNAVAILABLE", "Téléversement d'images non configuré"));
+      const wait = d.limits?.images?.take(`img:${u.id}`) ?? 0;
+      if (wait > 0) return done(json(429, { error: { code: "RATE_LIMITED", message: "Trop de téléversements", retryAfterSeconds: wait } }));
       const id = decodeURIComponent(m[1]!);
+      const owned = M.sellerProduct(u, id);
+      if (!owned.ok) return done(fromResult(owned));
+      if (owned.value.images.length >= 8) return done(err(400, "INVALID_INPUT", "Images invalides (8 maximum)"));
       const img = decodeDataImage(body["dataUrl"] ?? body["image"]);
       if ("error" in img) return done(err(400, "INVALID_INPUT", img.error));
       const up = await uploadProductImage(d.cloudinary, id, img);
       if ("error" in up) return done(err(502, "UPLOAD_FAILED", up.error));
-      return done(fromResult(M.addProductImage(u, id, { url: up.url, alt: typeof body["alt"] === "string" ? body["alt"].trim().slice(0, 120) : "" })));
+      const r = M.addProductImage(u, id, { url: up.url, alt: typeof body["alt"] === "string" ? body["alt"].trim().slice(0, 120) : "" });
+      if (!r.ok || !r.value.images.some((i: { url: string }) => i.url === up.url)) void deleteProductImage(d.cloudinary, up.url);
+      return done(fromResult(r));
     }
     if ((m = /^\/api\/v1\/seller\/products\/([^/]+)\/images$/.exec(path)) && method === "PATCH") {
       const id = decodeURIComponent(m[1]!);
-      return done(fromResult(M.setProductImages(u, id, body["images"])));
+      const before = M.sellerProduct(u, id);
+      if (!before.ok) return done(fromResult(before));
+      const r = M.setProductImages(u, id, body["images"]);
+      if (r.ok) deleteRemovedImages(d.cloudinary, before.value, r.value);
+      return done(fromResult(r));
     }
     if ((m = /^\/api\/v1\/seller\/products\/([^/]+)\/images$/.exec(path)) && method === "DELETE") {
       const id = decodeURIComponent(m[1]!);
-      return done(fromResult(M.removeProductImage(u, id, typeof body["url"] === "string" ? body["url"] : "")));
+      const before = M.sellerProduct(u, id);
+      if (!before.ok) return done(fromResult(before));
+      const r = M.removeProductImage(u, id, typeof body["url"] === "string" ? body["url"] : "");
+      if (r.ok) deleteRemovedImages(d.cloudinary, before.value, r.value);
+      return done(fromResult(r));
     }
     if (route === "POST /api/v1/seller/products") return done(fromResult(M.createProduct(u, body), 201));
-    if ((m = /^\/api\/v1\/seller\/products\/([^/]+)$/.exec(path)) && method === "PATCH") return done(fromResult(M.updateProduct(u, decodeURIComponent(m[1]!), body)));
+    if ((m = /^\/api\/v1\/seller\/products\/([^/]+)$/.exec(path)) && method === "PATCH") {
+      const id = decodeURIComponent(m[1]!);
+      const before = body["images"] !== undefined ? M.sellerProduct(u, id) : null;
+      if (before && !before.ok) return done(fromResult(before));
+      const r = M.updateProduct(u, id, body);
+      if (r.ok && before) deleteRemovedImages(d.cloudinary, before.value, r.value);
+      return done(fromResult(r));
+    }
     if (route === "GET /api/v1/seller/orders") return done(fromResult((await M.sweep(), M.sellerOrders_(u, pick({ state: q["state"], q: q["q"]?.slice(0, 100), from: num(q["from"]), to: num(q["to"]) })))));
     if (route === "GET /api/v1/seller/finance") return done(fromResult(M.sellerFinance(u)));
     if (route === "GET /api/v1/seller/payouts") return done(fromResult((await M.sweep(), M.sellerPayouts(u))));
