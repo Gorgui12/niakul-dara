@@ -3,6 +3,7 @@ import type { CarrierProvider, ShipmentServiceOptions } from "@nakul/fulfillment
 import type { OpsConfig } from "@nakul/operations";
 import type { PaymentProvider } from "@nakul/payments";
 import { PgAuditLog, PgPayoutGate, PgRefundRegistry } from "./pg-aftersales.js";
+import { PgDeliveryStore } from "./pg-delivery-store.js";
 import { PgDisputeService } from "./pg-disputes.js";
 import { PgShipmentService } from "./pg-fulfillment.js";
 import { PgLedger } from "./pg-ledger.js";
@@ -50,5 +51,6 @@ export function createPostgresServices(input: PostgresServicesInput) {
     returns: new PgReturnService(input.db, ledger, gate, refunds, input.returns, now),
     disputes: new PgDisputeService(input.db, ledger, gate, refunds, input.disputes, now),
     ops: new PgOperationsCenter(input.db, now, input.ops),
+    delivery: new PgDeliveryStore(input.db),
   };
 }

@@ -20,7 +20,7 @@ import {
 import { PayoutGate, RefundRegistry, holdForReconciliation, releaseFunds, reserveRefund } from "@nakul/aftersales";
 import type { Inventory, ReservationStatus } from "@nakul/inventory";
 import type { PaymentService, Effect, InitiateInput, Payment, PaymentPort, WebhookOutcome } from "@nakul/payments";
-import { can, permissionsOf, STAFF_ROLES, STAFF_ROLE_LABELS, type Permission, type StaffRole } from "./permissions.js";
+import { can, DRIVER_PERMISSION, permissionsOf, STAFF_ROLES, STAFF_ROLE_LABELS, type Permission, type StaffRole } from "./permissions.js";
 export * from "./permissions.js";
 import { DEFAULT_TAXONOMY, formatAttribute, norm, validateAttributes, type AttributeDef, type AttributeMap, type Capability, type CategoryDef } from "./taxonomy.js";
 export * from "./taxonomy.js";
@@ -32,7 +32,7 @@ import type { MarketplaceStorePort } from "./store-port.js";
  * vendeur) et n'en duplique aucune règle. Aucune I/O, horloge injectée.
  */
 
-export type Role = "BUYER" | "SELLER" | "ADMIN";
+export type Role = "BUYER" | "SELLER" | "ADMIN" | "DRIVER";
 export type ErrorCode =
   | "INVALID_INPUT" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT"
   | "OUT_OF_STOCK" | "INVALID_STATE" | "STORE_NOT_APPROVED";
@@ -2139,6 +2139,18 @@ export class Marketplace {
   /** Nom affichable d'un compte (journal d'audit). */
   displayName(userId: string): string | null { return this.users.get(userId)?.name ?? null; }
 
+  /** Compte public par identifiant (jamais le sel ni le hash). Utilisé pour rattacher un livreur. */
+  findUser(id: string): User | null {
+    const u = this.users.get(id);
+    return u ? pub(u) : null;
+  }
+
+  /** Compte public par e-mail (jamais le sel ni le hash). Utilisé pour rattacher un livreur. */
+  findUserByEmail(email: string): User | null {
+    const id = this.byEmail.get(email.trim().toLowerCase());
+    return id ? this.findUser(id) : null;
+  }
+
   /** Vérification de permission exposée aux routes qui servent des données hors de cette classe (journal d'audit). */
   adminStaffCan(user: User, perm: Permission): Result<true> { return this.need(user, perm) ?? ok(true as const); }
 
@@ -2560,4 +2572,8 @@ export class Marketplace {
 }
 
 export type OrderView = ReturnType<Marketplace["orderView"]>;
-const pub = (u: UserRec): User => ({ id: u.id, email: u.email, name: u.name, role: u.role, ...(u.role === "ADMIN" ? { staffRole: u.staffRole, permissions: permissionsOf(u.staffRole) } : {}) });
+const pub = (u: UserRec): User => ({
+  id: u.id, email: u.email, name: u.name, role: u.role,
+  ...(u.role === "ADMIN" ? { staffRole: u.staffRole, permissions: permissionsOf(u.staffRole) } : {}),
+  ...(u.role === "DRIVER" ? { permissions: [DRIVER_PERMISSION] } : {}),
+});

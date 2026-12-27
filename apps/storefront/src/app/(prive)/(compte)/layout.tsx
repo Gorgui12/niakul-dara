@@ -15,6 +15,6 @@ export default function CompteLayout({ children }: { children: ReactNode }) {
   }, [me.isLoading, me.isError, me.data, router, pathname]);
   if (me.isLoading || (!me.data && !me.isError)) return <Loading />;
   if (me.isError) return <Alert tone="danger">Impossible de vérifier votre session.</Alert>;
-  if (me.data!.role !== "BUYER") return <Alert tone="warning">Vous êtes connecté avec un compte {me.data!.role === "SELLER" ? "vendeur" : "administrateur"}. Utilisez un compte acheteur pour commander.</Alert>;
+  if (me.data!.role !== "BUYER") return <Alert tone="warning">Vous êtes connecté avec un compte {me.data!.role === "SELLER" ? "vendeur" : me.data!.role === "DRIVER" ? "livreur" : "administrateur"}. Utilisez un compte acheteur pour commander.</Alert>;
   return <>{children}</>;
 }

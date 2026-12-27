@@ -27,8 +27,12 @@ export const PERMISSIONS = [
   "audit.view",
   "access.view",
   "access.manage",
+  "driver.access",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
+
+/** Permission réservée au rôle « livreur » : aucun rôle de personnel ne la reçoit. */
+export const DRIVER_PERMISSION = "driver.access" as const;
 
 export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   SUPER_ADMIN: "Super administrateur",

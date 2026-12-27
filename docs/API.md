@@ -14,7 +14,7 @@ Erreurs : `{ "error": { "code", "message" } }`. 401 non connecté · 403 mauvais
 | GET `/products/:id` | – | – | – | produit ou 404 |
 | GET `/categories` | – | – | – | liste |
 | POST `/cart/quote` | – | – | `{items:[{productId, quantity 1..20}]}` | lignes, totaux, `valid` ; **prix toujours recalculés serveur** |
-| POST `/auth/register` | – | – | `{email, password≥8, name, role BUYER/SELLER, storeName?, city?}` | 201 + cookie ; ADMIN impossible ; boutique créée `PENDING` ; limité par IP |
+| POST `/auth/register` | – | – | `{email, password≥8, name, role BUYER/SELLER, storeName?, city?}` | 201 + cookie ; ADMIN et DRIVER impossibles ; boutique créée `PENDING` ; limité par IP |
 | GET `/categories` · `/categories/:slug` · `/taxonomy` | – | – | – | catégories publiques (comptes cumulés, parent/enfants) · détail et filtres applicables · taxonomie active avec attributs |
 | GET `/products` | – | – | `?search&category&brand&attr.<clé>&minPrice&maxPrice&store&inStock&sort` | facettes : prix, vendeurs, marques, attributs de la catégorie |
 | POST `/auth/login` · `/auth/logout` · GET `/auth/me` | – | – | `{email, password}` | cookie ; 401 générique ; limité par IP |
@@ -42,7 +42,7 @@ Erreurs : `{ "error": { "code", "message" } }`. 401 non connecté · 403 mauvais
 | GET `/admin/categories` · POST `/admin/categories` · PATCH `/admin/categories/:id` | oui | `catalog.view` / `catalog.categories` | `{name, parentId?}` · `{name?, active?, order?, reason}` | taxonomie ; motif obligatoire pour désactiver ; audit |
 | GET `/admin/audit` | oui | `audit.view` | `?actor&action&limit` | `intact` = chaîne vérifiée |
 | GET `/admin/logistics/overview` · `/events` · `/drivers`(+`:id`) · `/parcels`(+`:id`) · `/missions`(+`:id`) · `/incidents` | oui | `logistics.view` | filtres d'état/véhicule/zone/compte | Centre logistique, lecture |
-| POST `/admin/logistics/drivers` · `/drivers/:id/decision` · `/drivers/:id/account` · `/drivers/:id/availability` | oui | `logistics.manage` | `{name, phone, vehicle?, capacity?, zoneIds?}` · `{decision}` · `{accountId}` · `{status}` | livreur créé `PENDING` ; compte relié explicite |
+| POST `/admin/logistics/drivers` · `/drivers/:id/decision` · `/drivers/:id/account` · `/drivers/:id/availability` | oui | `logistics.manage` | `{name, phone, email, password≥8, vehicle?, capacity?, zoneIds?}` · `{decision}` · `{accountEmail}` ou `{accountId}` ou `null` · `{status}` | création en une étape : compte `DRIVER` vérifié/relié ; `REJECTED` ou `null` délient ; compte `DRIVER` requis |
 | POST `/admin/logistics/parcels` · `/missions` · `/missions/:id/assign` · `/reassign` · `/cancel` · `/incidents/:id/resolve` | oui | `logistics.manage` | adresses label/ville/ligne/contact/téléphone · `parcelIds` · `{driverId}` · `{reason}` | colis `READY_FOR_PICKUP` ; `missions` renvoie le `deliveryCode` une seule fois ; pont vers la commande vendeur |
 | GET `/help` · `/help/categories` · `/help/articles` (+`:slug`) | – | – | `group?` | centre d'aide **public** : uniquement les articles publiés |
 | GET `/support/categories` · `/support/tickets`(+`:id`) · POST `/support/tickets` · `/tickets/:id/messages` · `/:id/(confirm\|reopen\|withdraw)` · `/:id/attachments/:aid` | oui | BUYER | `{categoryId, subject, description, orderId?, parcelId?, attachments?, idempotencyKey?}` · `{body, attachments?}` · `{reason}` | l'acheteur ouvre et suit **ses** dossiers ; pièces jointes JSON base64 (type validé par magic bytes) ; réponses `Cache-Control: no-store` |
@@ -62,12 +62,12 @@ Erreurs : `{ "error": { "code", "message" } }`. 401 non connecté · 403 mauvais
 | Catalogue, panier validé serveur, commande idempotente, stock sans survente | Implémenté (en mémoire) |
 | Paiement : machine d'états, webhooks signés, dédoublonnage, anomalies | Implémenté ; **UnitechPay** (Wave/Orange Money) branché (`docs/UNITECHPAY.md`) |
 | Suivi colis | États pilotés par la machine du domaine ; **La Poste reportée en v2**, livraison par l'application livreur interne |
-| Logistique dernier kilomètre (`packages/delivery`) | Livreurs, colis, missions, preuve par code, incidents : **implémenté** (en mémoire) ; console admin + application livreur. **Persistance DB non branchée**, **transporteur réel absent** (voir `docs/LOGISTICS.md`) |
+| Logistique dernier kilomètre (`packages/delivery`) | Livreurs, colis, missions, preuve par code, incidents : **branchée** sur PostgreSQL (`PERSISTENCE=postgres`, `PgDeliveryStore`) ; compte `DRIVER` créé depuis la console, liaison/réaffectation/déliaison ; console admin + application livreur. **Transporteur réel absent** (voir `docs/LOGISTICS.md`) |
 | Finances vendeur | Lues dans le ledger après livraison (commission 10 %) ; **lots de reversement gouvernés** (quatre yeux, transmission ≠ paiement) et écran vendeur de demande |
 | Remboursement refus vendeur | Cas REFUND_DUE ouvert pour un humain ; **préparation** plafonnée aux articles via l'API admin ; **pas de remboursement automatique** (API PSP inconnue) |
 | Retours et litiges (packages `aftersales`) | **Branchés** au flux commande : verrou de reversement (réclamation/retour, fenêtre de retour) et réserve de remboursement ; l'ouverture d'un dossier reste gouvernée par le support |
 | Centre de support (`packages/support`) | Dossiers client/vendeur, cycle de vie, priorités, SLA, médiation (décision + quatre yeux + exécution), base d'aide : **implémenté** (en mémoire). **Persistance DB non branchée** ; notifications **in-app** seulement (pas d'e-mail/SMS) ; **pas de stockage fichier** (pièces jointes JSON base64) ; **aucune IA décisionnaire** |
-| Persistance PostgreSQL (`packages/db`) | Migrations testées, **non branchée** à l'API : tout redémarre à vide |
+| Persistance PostgreSQL (`packages/db`) | **Branchée** à l'API (`PERSISTENCE=postgres`) pour la boutique, les paiements/commandes, le centre d'opérations et la logistique ; les autres services restent en mémoire |
 | Plan de pièce (`packages/spatial`) | Démo autonome ; **non intégré** à la fiche produit (dimensions affichées seulement) |
 | Livraison : frais | Forfait provisoire de 2 000 FCFA par vendeur (grille La Poste en v2) |
 | Upload d'images | Cloudinary c?t? vendeur (JPEG/PNG/WebP, 5 Mo, 8 max) ; non configur? = upload d?sactiv? |

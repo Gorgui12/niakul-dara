@@ -367,6 +367,9 @@ importers:
       '@nakul/aftersales':
         specifier: workspace:*
         version: link:../aftersales
+      '@nakul/delivery':
+        specifier: workspace:*
+        version: link:../delivery
       '@nakul/domain':
         specifier: workspace:*
         version: link:../domain

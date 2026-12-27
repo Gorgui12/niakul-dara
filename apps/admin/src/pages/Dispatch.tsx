@@ -73,26 +73,30 @@ function RegisterDriverForm() {
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [vehicle, setVehicle] = useState<VehicleType>("MOTO");
   const [capacity, setCapacity] = useState("1");
   const [zones, setZones] = useState("");
   const m = useMutation({
-    mutationFn: () => api.admin.dispatch.registerDriver({ name: name.trim(), phone: phone.trim(), vehicle, capacity: Number(capacity) || 1, zoneIds: zones.split(",").map((z) => z.trim()).filter(Boolean) }),
-    onSuccess: () => { setName(""); setPhone(""); setZones(""); void qc.invalidateQueries({ queryKey: ["admin", "dispatch"] }); },
+    mutationFn: () => api.admin.dispatch.registerDriver({ name: name.trim(), phone: phone.trim(), email: email.trim(), password, vehicle, capacity: Number(capacity) || 1, zoneIds: zones.split(",").map((z) => z.trim()).filter(Boolean) }),
+    onSuccess: () => { setName(""); setPhone(""); setEmail(""); setPassword(""); setZones(""); void qc.invalidateQueries({ queryKey: ["admin", "dispatch"] }); },
   });
-  const ok = name.trim().length >= 2 && phone.trim().length >= 6;
+  const ok = name.trim().length >= 2 && phone.trim().length >= 6 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) && password.length >= 8;
   return (
     <Card className="space-y-3">
       <h2 className="text-sm font-semibold">Enregistrer un livreur</h2>
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         <TextField label="Nom" value={name} onChange={(e) => setName(e.target.value)} required />
         <TextField label="Téléphone" value={phone} onChange={(e) => setPhone(e.target.value)} required />
+        <TextField label="E-mail de connexion" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <TextField label="Mot de passe initial" type="password" value={password} onChange={(e) => setPassword(e.target.value)} hint="8 caractères minimum" required />
         <SelectField label="Véhicule" value={vehicle} onChange={(e) => setVehicle(e.target.value as VehicleType)}>{VEHICLES.map((x) => <option key={x} value={x}>{VEHICLE_TYPE[x]}</option>)}</SelectField>
         <TextField label="Capacité" type="number" min={1} value={capacity} onChange={(e) => setCapacity(e.target.value)} />
       </div>
       <TextField label="Zones (séparées par des virgules)" value={zones} onChange={(e) => setZones(e.target.value)} hint="Facultatif. Ex. : Dakar-Plateau, Médina" />
       {m.error && <Alert tone="danger">{errMsg(m.error)}</Alert>}
-      <p className="text-xs text-ink-mute">Le livreur est créé en attente de vérification. Un compte ne peut lui être relié que via son identifiant de compte.</p>
+      <p className="text-xs text-ink-mute">Le compte livreur est créé, vérifié et relié automatiquement. Transmettez l'e-mail et le mot de passe au livreur pour qu'il se connecte à l'application livreur.</p>
       <Button loading={m.isPending} disabled={!ok} onClick={() => m.mutate()}>Enregistrer</Button>
     </Card>
   );
@@ -101,11 +105,12 @@ function RegisterDriverForm() {
 function DriverCard({ d, canManage }: { d: LogisticsDriver; canManage: boolean }) {
   const api = useApi();
   const qc = useQueryClient();
-  const [accountId, setAccountId] = useState("");
+  const [accountEmail, setAccountEmail] = useState("");
   const [suspend, setSuspend] = useState(false);
   const invalidate = () => void qc.invalidateQueries({ queryKey: ["admin", "dispatch"] });
   const decision = useMutation({ mutationFn: (x: "VERIFIED" | "REJECTED") => api.admin.dispatch.decideDriver(d.id, x), onSuccess: invalidate });
-  const link = useMutation({ mutationFn: () => api.admin.dispatch.linkDriverAccount(d.id, accountId.trim()), onSuccess: () => { setAccountId(""); invalidate(); } });
+  const link = useMutation({ mutationFn: () => api.admin.dispatch.linkDriverAccount(d.id, { accountEmail: accountEmail.trim() }), onSuccess: () => { setAccountEmail(""); invalidate(); } });
+  const unlink = useMutation({ mutationFn: () => api.admin.dispatch.linkDriverAccount(d.id, null), onSuccess: invalidate });
   const avail = useMutation({ mutationFn: (s: "AVAILABLE" | "UNAVAILABLE" | "SUSPENDED") => api.admin.dispatch.setDriverAvailability(d.id, s), onSuccess: () => { setSuspend(false); invalidate(); } });
   const ver = DRIVER_VERIFICATION[d.verification];
   const st = DRIVER_STATUS[d.status];
@@ -122,18 +127,18 @@ function DriverCard({ d, canManage }: { d: LogisticsDriver; canManage: boolean }
         <div className="space-y-2 border-t border-slate-100 pt-3">
           {decision.error && <Alert tone="danger">{errMsg(decision.error)}</Alert>}
           {link.error && <Alert tone="danger">{errMsg(link.error)}</Alert>}
+          {unlink.error && <Alert tone="danger">{errMsg(unlink.error)}</Alert>}
           {avail.error && <Alert tone="danger">{errMsg(avail.error)}</Alert>}
           <div className="flex flex-wrap gap-2">
             {d.verification !== "VERIFIED" && <Button loading={decision.isPending} onClick={() => decision.mutate("VERIFIED")}>Vérifier</Button>}
             {d.verification !== "REJECTED" && <Button variant="danger" loading={decision.isPending} onClick={() => decision.mutate("REJECTED")}>Refuser</Button>}
             {d.status === "SUSPENDED" ? <Button variant="secondary" loading={avail.isPending} onClick={() => avail.mutate("UNAVAILABLE")}>Réactiver</Button> : <Button variant="secondary" onClick={() => setSuspend(true)}>Suspendre</Button>}
+            {d.accountId && <Button variant="secondary" loading={unlink.isPending} onClick={() => unlink.mutate()}>Délier le compte</Button>}
           </div>
-          {!d.accountId && (
-            <div className="flex flex-wrap items-end gap-2">
-              <div className="min-w-[16rem] flex-1"><TextField label="Identifiant de compte à relier" value={accountId} onChange={(e) => setAccountId(e.target.value)} /></div>
-              <Button variant="secondary" loading={link.isPending} disabled={accountId.trim().length < 3} onClick={() => link.mutate()}>Relier le compte</Button>
-            </div>
-          )}
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-[16rem] flex-1"><TextField label="E-mail du compte livreur (relier ou réaffecter)" type="email" value={accountEmail} onChange={(e) => setAccountEmail(e.target.value)} /></div>
+            <Button variant="secondary" loading={link.isPending} disabled={!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(accountEmail.trim())} onClick={() => link.mutate()}>Relier / Réaffecter</Button>
+          </div>
         </div>
       )}
       <ConfirmDialog open={suspend} title={`Suspendre ${d.name} ?`} confirmLabel="Suspendre" danger busy={avail.isPending} onCancel={() => setSuspend(false)} onConfirm={() => avail.mutate("SUSPENDED")}>Le livreur ne pourra plus accepter de nouvelles missions. Celles en cours ne sont pas modifiées.</ConfirmDialog>

@@ -6,8 +6,8 @@ import { DRIVER_STATUS, FAILURE_REASON, FAILURE_REASONS, INCIDENT_KIND, INCIDENT
 import { Modal, QueryBoundary, ReasonModal, errMsg } from "./lib/ui.js";
 
 /**
- * Application livreur (mobile-first). Le compte connecté est un compte existant relié à un livreur vérifié
- * (décision serveur) ; l'application ne fait qu'appeler les transitions autorisées et n'invente aucun état.
+ * Application livreur (mobile-first). Le compte connecté est un compte de rôle DRIVER relié à une fiche
+ * vérifiée (décision serveur) ; l'application ne fait qu'appeler les transitions autorisées et n'invente aucun état.
  */
 
 function Login() {
@@ -15,7 +15,7 @@ function Login() {
     <div className="mx-auto max-w-sm px-4 py-16">
       <h1 className="mb-1 text-2xl font-bold text-brand-700">ÑAKUL DARA</h1>
       <p className="mb-6 text-slate-600">Espace livreur</p>
-      <Card><LoginForm allowedRoles={["BUYER"]} /></Card>
+      <Card><LoginForm allowedRoles={["DRIVER"]} /></Card>
       <p className="mt-4 text-center text-xs text-ink-mute">Utilisez le compte qui vous a été rattaché par le centre logistique.</p>
     </div>
   );
@@ -250,6 +250,6 @@ export function App() {
   const me = useMe();
   if (me.isLoading) return <Loading />;
   if (me.isError) return <div className="mx-auto max-w-lg px-4 py-10"><ErrorState error={me.error} onRetry={() => void me.refetch()} /></div>;
-  if (!me.data || me.data.role !== "BUYER") return <Login />;
+  if (!me.data || me.data.role !== "DRIVER") return <Login />;
   return <DriverHome />;
 }

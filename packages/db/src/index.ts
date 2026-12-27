@@ -4,6 +4,7 @@ export * from "./pg-database.js";
 export * from "./runtime.js";
 export * from "./pg-ledger.js";
 export * from "./pg-ledger-port.js";
+export * from "./pg-delivery-store.js";
 export * from "./pg-aftersales.js";
 export * from "./pg-payments.js";
 export * from "./pg-payment-port.js";

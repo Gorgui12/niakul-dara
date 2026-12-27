@@ -20,6 +20,8 @@ describe("logistique : règles imposées par la base", () => {
     await driver("d2");
     await rejects(db.exec(`INSERT INTO drivers (id,name,phone,status,vehicle,capacity,created_at,updated_at) VALUES ('dx',' ','p','AVAILABLE','MOTO',1,now(),now())`), /check/i);
     await rejects(db.exec(`INSERT INTO drivers (id,name,phone,status,vehicle,capacity,created_at,updated_at) VALUES ('dy','Y','p','AVAILABLE','MOTO',0,now(),now())`), /check/i);
+    await db.exec(`INSERT INTO marketplace_users (id,email,name,role,salt,hash) VALUES ('acc1','livreur@test.sn','Livreur','DRIVER','s','h')`);
+    await rejects(db.exec(`UPDATE drivers SET account_id = 'inconnu' WHERE id = 'd1'`), /foreign key/i);
     await db.exec(`UPDATE drivers SET account_id = 'acc1' WHERE id = 'd1'`);
     await rejects(db.exec(`UPDATE drivers SET account_id = 'acc1' WHERE id = 'd2'`), /unique/i);
   });

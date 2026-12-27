@@ -25,6 +25,7 @@ import {
   type ParcelState,
   type VehicleType,
 } from "./model.js";
+import type { DeliveryProofRecord, DeliverySnapshot, DeliveryStorePort } from "./persistence.js";
 
 /**
  * Service logistique en mémoire : livreurs, colis, missions, incidents, preuves.
@@ -36,8 +37,9 @@ import {
  *  - l'historique d'une mission et d'un incident est en ajout seul (le livreur ne réécrit pas le passé) ;
  *  - les opérations critiques sont idempotentes (rejeu sans second effet).
  *
- * En base, chaque transition doit être enregistrée dans la même transaction que la mise à jour de
- * l'état du colis ; les colonnes SQL correspondantes sont dans `packages/db/migrations/004_logistics.sql`.
+ * Un `DeliveryStorePort` facultatif permet de persister chaque changement ; `flush()` attend les écritures
+ * durables avant de répondre. Les colonnes SQL correspondantes sont dans `packages/db/migrations/004_logistics.sql`
+ * et `011_delivery_persistence.sql` (rechargées par `PgDeliveryStore`).
  */
 
 export interface DeliveryConfig {
@@ -163,6 +165,9 @@ export class DeliveryService {
   private readonly missions = new Map<string, Mission>();
   private readonly incidents = new Map<string, Incident>();
   private readonly eventLog: LogisticsEvent[] = [];
+  private readonly proofs: DeliveryProofRecord[] = [];
+  private readonly pendingWrites: Promise<void>[] = [];
+  private readonly writeFailures: unknown[] = [];
   private seq = 0;
   private readonly maxAttempts: number;
   private readonly policy: DeliveryProofPolicy;
@@ -174,6 +179,7 @@ export class DeliveryService {
     private readonly now: () => number,
     cfg: DeliveryConfig = DEFAULT_DELIVERY_CONFIG,
     generateCode: () => string = defaultDeliveryCode,
+    private readonly store?: DeliveryStorePort,
   ) {
     this.maxAttempts = cfg.maxAttempts;
     this.policy = cfg.proofPolicy;
@@ -187,12 +193,64 @@ export class DeliveryService {
     return `${prefix}_${this.seq}`;
   }
 
+  private background<T>(p: Promise<T>): void {
+    this.pendingWrites.push(p.then(() => undefined, (error) => { this.writeFailures.push(error); }));
+  }
+
+  /** Attend les écritures durables en cours ; lève la première erreur de persistance. */
+  async flush(): Promise<void> {
+    await Promise.all(this.pendingWrites.splice(0));
+    if (this.writeFailures.length > 0) throw this.writeFailures.splice(0)[0];
+  }
+
+  private snapshot(): DeliverySnapshot {
+    return {
+      seq: this.seq,
+      drivers: [...this.drivers.values()],
+      parcels: [...this.parcels.values()],
+      missions: [...this.missions.values()],
+      incidents: [...this.incidents.values()],
+      events: [...this.eventLog],
+      proofs: [...this.proofs],
+    };
+  }
+
+  private persist(): void {
+    if (!this.store) return;
+    this.background(this.store.save(this.snapshot()));
+  }
+
+  /** Recharge l'état durable au démarrage (idempotent). */
+  async hydrate(): Promise<void> {
+    if (!this.store) return;
+    const s = await this.store.load();
+    this.drivers.clear(); this.byAccount.clear(); this.parcels.clear();
+    this.missions.clear(); this.incidents.clear(); this.eventLog.length = 0; this.proofs.length = 0;
+    for (const d of s.drivers) { this.drivers.set(d.id, d); if (d.accountId) this.byAccount.set(d.accountId, d.id); }
+    for (const p of s.parcels) this.parcels.set(p.id, p);
+    for (const m of s.missions) this.missions.set(m.id, m);
+    for (const i of s.incidents) this.incidents.set(i.id, i);
+    this.eventLog.push(...s.events);
+    this.proofs.push(...s.proofs);
+    let max = s.seq;
+    for (const id of [...this.drivers.keys(), ...this.parcels.keys(), ...this.missions.keys(), ...this.incidents.keys(), ...this.eventLog.map((e) => e.id), ...this.proofs.map((p) => p.id)]) {
+      const n = Number(/_(\d+)$/.exec(id)?.[1] ?? 0);
+      if (Number.isFinite(n) && n > max) max = n;
+    }
+    this.seq = max;
+  }
+
   private log(actor: string, action: string, subject: string, detail = ""): void {
     this.eventLog.push({ id: this.nextId("evt"), at: this.now(), actor, action, subject, detail });
+    this.persist();
   }
 
   events(): readonly LogisticsEvent[] {
     return this.eventLog;
+  }
+
+  listProofs(): readonly DeliveryProofRecord[] {
+    return this.proofs;
   }
 
   // ───────────────────────────── livreurs ─────────────────────────────
@@ -240,13 +298,47 @@ export class DeliveryService {
   linkAccount(driverId: string, accountId: string): DeliveryResult<Driver> {
     const d = this.drivers.get(driverId);
     if (!d) return fail("UNKNOWN", "Livreur inconnu");
-    const existing = this.byAccount.get(accountId);
+    const id = accountId.trim();
+    if (!id) return fail("INVALID_INPUT", "Identifiant de compte requis");
+    if (d.status === "ON_MISSION" && d.accountId !== id) return fail("INVALID_STATE", "Livreur en mission : changement de compte impossible");
+    const existing = this.byAccount.get(id);
     if (existing && existing !== driverId) return fail("INVALID_INPUT", "Ce compte est déjà lié à un autre livreur");
-    d.accountId = accountId;
+    if (d.accountId && d.accountId !== id) this.byAccount.delete(d.accountId);
+    d.accountId = id;
     d.updatedAt = this.now();
-    this.byAccount.set(accountId, driverId);
-    this.log("system", "DRIVER_ACCOUNT_LINKED", driverId, accountId);
+    this.byAccount.set(id, driverId);
+    this.log("system", "DRIVER_ACCOUNT_LINKED", driverId, id);
     return ok(d);
+  }
+
+  /** Retire l'accès d'un compte à une fiche livreur (révocation, départ, erreur de rattachement). */
+  unlinkAccount(driverId: string): DeliveryResult<Driver> {
+    const d = this.drivers.get(driverId);
+    if (!d) return fail("UNKNOWN", "Livreur inconnu");
+    if (d.status === "ON_MISSION") return fail("INVALID_STATE", "Livreur en mission : déliaison impossible");
+    const previous = d.accountId;
+    if (previous) {
+      this.byAccount.delete(previous);
+      d.accountId = null;
+      d.updatedAt = this.now();
+      this.log("system", "DRIVER_ACCOUNT_UNLINKED", driverId, previous);
+    }
+    return ok(d);
+  }
+
+  /** Rattache (ou réaffecte) un compte à une fiche, en déliant proprement l'ancienne fiche le cas échéant. */
+  reassignAccount(accountId: string, toDriverId: string): DeliveryResult<Driver> {
+    const id = accountId.trim();
+    if (!id) return fail("INVALID_INPUT", "Identifiant de compte requis");
+    const target = this.drivers.get(toDriverId);
+    if (!target) return fail("UNKNOWN", "Livreur inconnu");
+    if (target.accountId === id) return ok(target);
+    const previous = this.byAccount.get(id);
+    if (previous && previous !== toDriverId) {
+      const unlinked = this.unlinkAccount(previous);
+      if (!unlinked.ok) return unlinked;
+    }
+    return this.linkAccount(toDriverId, id);
   }
 
   addDocument(driverId: string, kind: string, reference: string): DeliveryResult<Driver> {
@@ -549,6 +641,7 @@ export class DeliveryService {
       if (p && isCollected(p.state)) { p.state = "DELIVERED"; p.updatedAt = at; }
     }
     this.releaseDriver(driverId);
+    this.proofs.push({ id: this.nextId("prf"), missionId: m.id, ...proof });
     this.log(driverId, "DELIVERY_PROOF", m.id, `${proof.type}:${proof.reference}`);
     return ok(m);
   }
@@ -674,6 +767,7 @@ export class DeliveryService {
     if (!d) return;
     d.status = status;
     d.updatedAt = this.now();
+    this.persist();
   }
 
   private releaseDriver(driverId: string): void {

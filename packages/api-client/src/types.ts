@@ -1,5 +1,5 @@
 /** Types des réponses de l'API (contrat HTTP). Les montants sont en unité mineure (XOF : FCFA entiers). */
-export type Role = "BUYER" | "SELLER" | "ADMIN";
+export type Role = "BUYER" | "SELLER" | "ADMIN" | "DRIVER";
 export interface User {
     id: string;
     email: string;

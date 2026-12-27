@@ -68,6 +68,34 @@ describe("livreurs", () => {
     const three = missionWith(svc, "", 3);
     expect(svc.assign(three.mission.id, big.id)).toMatchObject({ ok: false, code: "CAPACITY_EXCEEDED" });
   });
+
+  it("relie, délie et réaffecte un compte sans jamais le partager entre deux livreurs", () => {
+    const { svc } = setup();
+    const a = verifiedDriver(svc, "A");
+    const b = verifiedDriver(svc, "B");
+    expect(svc.linkAccount(a.id, " usr_1 ").ok).toBe(true);
+    expect(svc.driverByAccount("usr_1")?.id).toBe(a.id);
+    expect(svc.linkAccount(b.id, "usr_1")).toMatchObject({ ok: false, code: "INVALID_INPUT" });
+    expect(svc.reassignAccount("usr_1", b.id).ok).toBe(true);
+    expect(svc.driverByAccount("usr_1")?.id).toBe(b.id);
+    expect(svc.getDriver(a.id)!.accountId).toBeNull();
+    expect(svc.unlinkAccount(a.id).ok).toBe(true); // idempotent
+    expect(svc.unlinkAccount(b.id).ok).toBe(true);
+    expect(svc.driverByAccount("usr_1")).toBeUndefined();
+    expect(svc.events().some((e) => e.action === "DRIVER_ACCOUNT_UNLINKED")).toBe(true);
+  });
+
+  it("interdit de délier ou changer le compte d'un livreur en mission", () => {
+    const { svc } = setup();
+    const d = verifiedDriver(svc);
+    svc.linkAccount(d.id, "usr_1");
+    const { mission } = missionWith(svc, d.id);
+    expect(svc.assign(mission.id, d.id).ok).toBe(true);
+    expect(svc.accept(mission.id, d.id).ok).toBe(true);
+    expect(svc.unlinkAccount(d.id)).toMatchObject({ ok: false, code: "INVALID_STATE" });
+    expect(svc.reassignAccount("usr_2", d.id)).toMatchObject({ ok: false, code: "INVALID_STATE" });
+    expect(svc.getDriver(d.id)!.accountId).toBe("usr_1");
+  });
 });
 
 describe("colis et création de mission", () => {

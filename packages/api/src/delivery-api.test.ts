@@ -67,9 +67,15 @@ describe("API logistique — console admin et application livreur", () => {
     expect(market.status).toBe(200);
     expect(market.body).toHaveProperty("counts");
 
-    // Livreur créé mais non vérifié : l'affectation est refusée.
-    const created = await logi.call("POST", "/api/v1/admin/logistics/drivers", { name: "Moussa Diop", phone: "770000002" });
+    // Création en une étape : compte DRIVER + fiche vérifiée et reliée automatiquement.
+    const created = await logi.call("POST", "/api/v1/admin/logistics/drivers", {
+      name: "Moussa Diop", phone: "770000002", email: "moussa@nakul.test", password: PASSWORD,
+    });
     expect(created.status).toBe(201);
+    expect(created.body.verification).toBe("VERIFIED");
+    expect(created.body.accountId).toBeTruthy();
+    const moussa = await c.as("moussa@nakul.test");
+    expect((await moussa.call("GET", "/api/v1/driver/me")).status).toBe(200);
 
     const parcel = await logi.call("POST", "/api/v1/admin/logistics/parcels", {
       orderId: "o1", sellerOrderId: "so1", storeId: "s1", storeName: "Boutique Démo", pickup: loc("Dépôt"), destination: loc("Client"),
@@ -84,10 +90,6 @@ describe("API logistique — console admin et application livreur", () => {
     const missionId: string = mission.body.mission.id;
     const code: string = mission.body.deliveryCode;
     expect(code).toMatch(/^\d{6}$/);
-
-    const refused = await logi.call("POST", `/api/v1/admin/logistics/missions/${missionId}/assign`, { driverId: created.body.id });
-    expect(refused.status).toBe(409);
-    expect(refused.body.error.code).toBe("DRIVER_UNAVAILABLE");
 
     // Le livreur d'essai (vérifié) prend la mission.
     const seeded = verifiedDriver((await logi.call("GET", "/api/v1/admin/logistics/drivers")).body);
@@ -125,6 +127,43 @@ describe("API logistique — console admin et application livreur", () => {
     // Aucun livreur affecté : accept refusé.
     const livreur = await c.as("livreur@nakul.test");
     expect((await livreur.call("POST", `/api/v1/driver/missions/${missionId}/accept`, {})).status).toBe(403);
+  });
+
+  it("crée un compte DRIVER dédié, refuse un compte acheteur, et permet réaffectation/déliaison par e-mail", async () => {
+    const c = client();
+    const logi = await c.as("logistique@nakul.test");
+    const invalid = await logi.call("POST", "/api/v1/admin/logistics/drivers", { name: "Awa", phone: "770000003", email: "awa@nakul.test", password: "court" });
+    expect(invalid.status).toBe(400);
+    const created = await logi.call("POST", "/api/v1/admin/logistics/drivers", { name: "Awa Diop", phone: "770000003", email: "awa@nakul.test", password: PASSWORD });
+    expect(created.status).toBe(201);
+    expect((await logi.call("POST", "/api/v1/admin/logistics/drivers", { name: "Doublon", phone: "770000004", email: "AWA@nakul.test", password: PASSWORD })).status).toBe(409);
+
+    const login = await c.call("POST", "/api/v1/auth/login", { email: "awa@nakul.test", password: PASSWORD });
+    expect(login.status).toBe(200);
+    expect(login.body.user.role).toBe("DRIVER");
+    expect(login.body.user.permissions).toContain("driver.access");
+    const connect = session(c, "3.3.3.3");
+    await connect.call("POST", "/api/v1/auth/login", { email: "awa@nakul.test", password: PASSWORD });
+    expect((await connect.call("GET", "/api/v1/driver/me")).status).toBe(200);
+
+    // Un compte BUYER ne peut jamais être relié à une fiche livreur.
+    const buyerLink = await logi.call("POST", `/api/v1/admin/logistics/drivers/${created.body.id}/account`, { accountEmail: "acheteur@nakul.test" });
+    expect(buyerLink.status).toBe(400);
+    expect(buyerLink.body.error.message).toMatch(/compte livreur/i);
+
+    // Réaffectation à une autre fiche : l'ancienne perd son compte, la nouvelle le récupère.
+    const other = await logi.call("POST", "/api/v1/admin/logistics/drivers", { name: "Binta", phone: "770000005", email: "binta@nakul.test", password: PASSWORD });
+    expect(other.status).toBe(201);
+    const moved = await logi.call("POST", `/api/v1/admin/logistics/drivers/${other.body.id}/account`, { accountEmail: "awa@nakul.test" });
+    expect(moved.status).toBe(200);
+    expect((await connect.call("GET", "/api/v1/driver/me")).body.driver.id).toBe(other.body.id);
+
+    // Déliaison : le compte DRIVER conserve son rôle mais perd l'accès à l'espace livreur.
+    expect((await logi.call("POST", `/api/v1/admin/logistics/drivers/${other.body.id}/account`, null)).status).toBe(200);
+    expect((await connect.call("GET", "/api/v1/driver/me")).status).toBe(403);
+    // Un refus de vérification délie aussi le compte.
+    expect((await logi.call("POST", `/api/v1/admin/logistics/drivers/${created.body.id}/decision`, { decision: "REJECTED" })).status).toBe(200);
+    expect((await c.call("POST", "/api/v1/auth/login", { email: "awa@nakul.test", password: PASSWORD })).body.user.role).toBe("DRIVER");
   });
 });
 

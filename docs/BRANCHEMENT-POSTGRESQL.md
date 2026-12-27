@@ -343,7 +343,7 @@ Câblage proposé dans `packages/api/src/main.ts` :
 | **2** | **Paiements** + commandes/sous-commandes/règlements + webhooks, anomalies | Cœur argent ; idempotence inter-instances | Élevé (Marketplace async) |
 | **3** | **Expéditions** : `shipments`, `carrier_events`, une seule source d'état, propagation des effets transporteur | Suivi fiable, preuve de livraison | Moyen |
 | **4** | **Retours + litiges** : transactions remboursement (plafond + réserve + verrou), décisions 4 yeux | Après-vente cohérent | Moyen-élevé |
-| **5** | **Logistique dernier km** (déjà schématisée) + test de charge/concurrence **sur vrai PostgreSQL** | Bout en bout | Moyen |
+| **5** | **Logistique dernier km** (branchée via `PgDeliveryStore` + migration `011`) : test de charge/concurrence **sur vrai PostgreSQL** | Bout en bout | Moyen |
 
 Chaque phase : (a) adapter async + repository, (b) tests de parité PGlite vs mémoire, (c) bascule
 derrière le flag, (d) garde-fou production. On peut livrer 0→1 sans toucher au reste.

@@ -1,6 +1,6 @@
 import { getCountryConfig } from "@nakul/config-country";
 import { openPostgresCore } from "@nakul/db";
-import { DeliveryService } from "@nakul/delivery";
+import { DeliveryService, type DeliveryStorePort } from "@nakul/delivery";
 import { FakeCarrier, ShipmentService } from "@nakul/fulfillment";
 import { Inventory } from "@nakul/inventory";
 import { Ledger } from "@nakul/ledger";
@@ -46,6 +46,7 @@ export interface InjectedServices {
   finance?: PaymentPort;
   orders?: OrderStorePort;
   marketStore?: MarketplaceStorePort;
+  deliveryStore?: DeliveryStorePort;
   ops?: OpsPort;
   shipmentAnomalies?: () => ShipmentAnomalyLike[] | Promise<ShipmentAnomalyLike[]>;
   ready?: () => Promise<{ database: boolean; schemaMigrations: number }>;
@@ -100,7 +101,7 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
     onAttention: (c) => { ingest({ source: c.source, sourceId: c.sourceId, kind: c.kind, detail: c.detail, orderId: c.orderId, amountAtStakeMinor: c.amountMinor }); },
   });
 
-  const delivery = new DeliveryService(now);
+  const delivery = new DeliveryService(now, undefined, undefined, injected?.deliveryStore);
   const sync = async (missionId: string) => { await syncMission(market, delivery, missionId); };
 
   // Centre de support : les faits de commande sont relus en direct (aucune copie), les décisions
@@ -118,14 +119,12 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
 
   const seeded = cfg.devMode ? seedDev(market, inventory) : null;
   if (cfg.devMode) {
-    // Livreur d'essai : compte existant (acheteur) relié à un livreur vérifié, pour exercer l'application livreur.
-    const account = market.register({ email: "livreur@nakul.test", password: DEV_PASSWORD, name: "Livreur Test", role: "BUYER" });
-    if (account.ok) {
-      const driver = delivery.registerDriver({ name: "Livreur Test", phone: "+221770000001" });
-      delivery.linkAccount(driver.id, account.value.id);
-      delivery.decideDriver(driver.id, "VERIFIED", "seed");
-      delivery.setAvailability(driver.id, "AVAILABLE");
-    }
+    // Livreur d'essai : compte DRIVER relié à une fiche vérifiée, pour exercer l'application livreur.
+    const account = market.createUser("livreur@nakul.test", DEV_PASSWORD, "Livreur Test", "DRIVER");
+    const driver = delivery.registerDriver({ name: "Livreur Test", phone: "+221770000001" });
+    delivery.linkAccount(driver.id, account.id);
+    delivery.decideDriver(driver.id, "VERIFIED", "seed");
+    delivery.setAvailability(driver.id, "AVAILABLE");
   }
   const paymentMethods = cfg.paymentProvider === "unitechpay"
     ? [
@@ -182,7 +181,7 @@ export function buildApp(cfg: ServerConfig, now: () => number = () => Date.now()
 
 /**
  * Variante asynchrone : ouvre PostgreSQL quand `PERSISTENCE=postgres`, hydrate le cache de lecture
- * (paiements, ledger, commandes) puis assemble exactement la même application que `buildApp`.
+ * (paiements, ledger, commandes, logistique) puis assemble exactement la même application que `buildApp`.
  * En mode mémoire, délègue directement à `buildApp`.
  */
 export async function buildAppAsync(cfg: ServerConfig, now: () => number = () => Date.now(), log?: Parameters<typeof createApp>[0]["log"]) {
@@ -214,10 +213,11 @@ export async function buildAppAsync(cfg: ServerConfig, now: () => number = () =>
       finance: core.paymentPort,
       orders: core.orders,
       marketStore: core.marketplace,
+      deliveryStore: core.delivery,
       ops: core.ops,
       ready,
     });
-    await built.market.hydrate();
+    await Promise.all([built.market.hydrate(), built.delivery.hydrate()]);
     return { ...built, close: core.close };
   } catch (error) {
     await core.close().catch(() => undefined);

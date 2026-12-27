@@ -201,10 +201,12 @@ export function createClient(opts: ClientOptions = {}) {
         events: () => req<T.LogisticsEvent[]>("GET", `${v}/admin/logistics/events`),
         drivers: (f: Record<string, string | number | undefined> = {}) => req<T.LogisticsDriver[]>("GET", `${v}/admin/logistics/drivers${qs(f)}`),
         driver: (id: string) => req<T.LogisticsDriver>("GET", `${v}/admin/logistics/drivers/${encodeURIComponent(id)}`),
-        registerDriver: (b: { name: string; phone: string; vehicle?: T.VehicleType; capacity?: number; zoneIds?: string[] }) =>
+        registerDriver: (b: { name: string; phone: string; email: string; password: string; vehicle?: T.VehicleType; capacity?: number; zoneIds?: string[] }) =>
           req<T.LogisticsDriver>("POST", `${v}/admin/logistics/drivers`, b),
         decideDriver: (id: string, decision: "VERIFIED" | "REJECTED") => req<T.LogisticsDriver>("POST", `${v}/admin/logistics/drivers/${encodeURIComponent(id)}/decision`, { decision }),
-        linkDriverAccount: (id: string, accountId: string) => req<T.LogisticsDriver>("POST", `${v}/admin/logistics/drivers/${encodeURIComponent(id)}/account`, { accountId }),
+        linkDriverAccount: (id: string, account: string | null | { accountEmail?: string; accountId?: string | null }) =>
+          req<T.LogisticsDriver>("POST", `${v}/admin/logistics/drivers/${encodeURIComponent(id)}/account`,
+            typeof account === "string" || account === null ? { accountId: account } : account),
         setDriverAvailability: (id: string, status: "AVAILABLE" | "UNAVAILABLE" | "SUSPENDED") =>
           req<T.LogisticsDriver>("POST", `${v}/admin/logistics/drivers/${encodeURIComponent(id)}/availability`, { status }),
         parcels: (f: Record<string, string | number | undefined> = {}) => req<T.LogisticsParcel[]>("GET", `${v}/admin/logistics/parcels${qs(f)}`),

@@ -138,9 +138,20 @@ async function shopRouteInner(req: RequestInfo, d: ShopDeps): Promise<ApiRespons
       delivery: d.delivery.service,
       sync: d.delivery.sync,
       staffCan: (usr, perm) => M.adminStaffCan(usr, perm).ok,
+      findUser: (id) => M.findUser(id),
+      findUserByEmail: (email) => M.findUserByEmail(email),
+      createDriverAccount: (email, password, name) => M.createUser(email, password, name, "DRIVER"),
       done, body, user, query: q, now: d.now ?? (() => Date.now()),
     });
-    if (r) return r;
+    if (r) {
+      try {
+        await M.flush();
+        await d.delivery.service.flush();
+      } catch {
+        return done(err(500, "PERSISTENCE_FAILED", "Échec de l'enregistrement durable"));
+      }
+      return r;
+    }
   }
 
   // ───── support (public, client, vendeur, console admin) ─────

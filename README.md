@@ -62,7 +62,7 @@ pnpm dev            # API :3000, boutique (Next.js) :5173, vendeur (Vite) :5174,
 | Boutique (acheteur) | http://localhost:5173 | `acheteur@nakul.test` (ou créer un compte) |
 | Espace vendeur | http://localhost:5174 | `vendeur1@nakul.test`, `vendeur2@nakul.test`, `vendeur3@nakul.test` (boutique en attente) |
 | Administration | http://localhost:5175 | `admin@nakul.test` (Centre logistique : `logistique@nakul.test`) |
-| Application livreur | http://localhost:5176 | `livreur@nakul.test` (compte relié à la fiche « Livreur Test ») |
+| Application livreur | http://localhost:5176 | `livreur@nakul.test` (compte `DRIVER` relié à la fiche « Livreur Test ») |
 
 `pnpm dev` démarre en **mode test** (`DEV_MODE=1`) : jeu d'essai **fictif** (produits, prix, boutiques), faux prestataire
 de paiement et livraison simplifiée. Sur la page d'une commande, les boutons « Simuler un paiement réussi / un échec »

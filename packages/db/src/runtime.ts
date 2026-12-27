@@ -6,6 +6,7 @@ import type { PaymentProvider } from "@nakul/payments";
 import { migrate } from "./migrate.js";
 import { createPgDatabase, type PgDatabaseOptions } from "./pg-database.js";
 import { PgLedger } from "./pg-ledger.js";
+import { PgDeliveryStore } from "./pg-delivery-store.js";
 import { PgLedgerPort } from "./pg-ledger-port.js";
 import { PgOrderRepository } from "./pg-orders.js";
 import { PgPaymentPort } from "./pg-payment-port.js";
@@ -39,9 +40,8 @@ export interface OpenPostgresCoreInput {
 }
 
 /**
- * Ouvre PostgreSQL et compose le noyau de la verticale boutique (ledger, paiements, commandes)
- * ainsi que le centre d'opérations. Utile à l'API tant que logistique, retours et litiges restent
- * en mémoire : évite d'instancier des services non branchés côté HTTP.
+ * Ouvre PostgreSQL et compose le noyau de la verticale boutique (ledger, paiements, commandes),
+ * le centre d'opérations et la persistance logistique.
  */
 export async function openPostgresCore(input: OpenPostgresCoreInput) {
   const db = createPgDatabase(input.url, input.pool);
@@ -54,6 +54,7 @@ export async function openPostgresCore(input: OpenPostgresCoreInput) {
       payments,
       orders: new PgOrderRepository(db),
       marketplace: new PgMarketplaceRepository(db),
+      delivery: new PgDeliveryStore(db),
       ledgerPort: new PgLedgerPort(ledger),
       paymentPort: new PgPaymentPort(payments),
       ops: new PgOperationsCenter(db, input.now ?? Date.now, input.ops),

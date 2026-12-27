@@ -49,6 +49,12 @@ export interface DeliveryCtx {
   sync: (missionId: string) => Promise<void>;
   /** Vérifie une permission de personnel. */
   staffCan: (user: User, perm: "logistics.view" | "logistics.manage") => boolean;
+  /** Compte public par identifiant (jamais le sel ni le hash). */
+  findUser: (id: string) => User | null;
+  /** Compte public par e-mail (jamais le sel ni le hash). */
+  findUserByEmail: (email: string) => User | null;
+  /** Crée un compte de rôle DRIVER (réservé à la console logistique). */
+  createDriverAccount: (email: string, password: string, name: string) => User;
   done: (r: ApiResponse) => ApiResponse;
   body: Record<string, unknown>;
   user: User | null;
@@ -100,13 +106,28 @@ async function adminRoutes(req: RequestInfo, ctx: DeliveryCtx): Promise<ApiRespo
     })));
   }
   if (path === "/api/v1/admin/logistics/drivers" && method === "POST") {
+    const name = s(b["name"]).trim();
+    const phone = s(b["phone"]).trim();
+    const email = s(b["email"]).trim().toLowerCase();
+    const password = s(b["password"]);
+    if (name.length < 2 || phone.length < 6) return ctx.done(err(400, "INVALID_INPUT", "Nom et téléphone requis"));
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return ctx.done(err(400, "INVALID_INPUT", "Adresse e-mail invalide"));
+    if (password.length < 8 || password.length > 200) return ctx.done(err(400, "INVALID_INPUT", "Mot de passe : 8 caractères minimum"));
+    if (ctx.findUserByEmail(email)) return ctx.done(err(409, "CONFLICT", "Cette adresse e-mail est déjà utilisée"));
     const zoneIds = strArr(b["zoneIds"]);
+    const account = ctx.createDriverAccount(email, password, name);
     const driver = D.registerDriver({
-      name: s(b["name"]), phone: s(b["phone"]), vehicle: asVehicle(b["vehicle"]),
+      name, phone, vehicle: asVehicle(b["vehicle"]),
       ...(num(b["capacity"]) !== undefined ? { capacity: num(b["capacity"])! } : {}),
       ...(zoneIds.length ? { zoneIds } : {}),
     });
-    return ctx.done(json(201, driver));
+    const linked = D.linkAccount(driver.id, account.id);
+    if (!linked.ok) return ctx.done(fromDelivery(linked));
+    const verified = D.decideDriver(driver.id, "VERIFIED", u.id);
+    if (!verified.ok) return ctx.done(fromDelivery(verified));
+    const available = D.setAvailability(driver.id, "AVAILABLE");
+    if (!available.ok) return ctx.done(fromDelivery(available));
+    return ctx.done(json(201, verified.value));
   }
   m = /^\/api\/v1\/admin\/logistics\/drivers\/([^/]+)$/.exec(path);
   if (m && method === "GET") {
@@ -117,10 +138,27 @@ async function adminRoutes(req: RequestInfo, ctx: DeliveryCtx): Promise<ApiRespo
   if (m && method === "POST") {
     const decision = s(b["decision"]) === "VERIFIED" ? "VERIFIED" : s(b["decision"]) === "REJECTED" ? "REJECTED" : null;
     if (!decision) return ctx.done(err(400, "INVALID_INPUT", "Décision invalide (VERIFIED ou REJECTED)"));
-    return ctx.done(fromDelivery(D.decideDriver(decodeURIComponent(m[1]!), decision, u.id)));
+    const driverId = decodeURIComponent(m[1]!);
+    if (decision === "REJECTED") {
+      const unlinked = D.unlinkAccount(driverId);
+      if (!unlinked.ok) return ctx.done(fromDelivery(unlinked));
+    }
+    return ctx.done(fromDelivery(D.decideDriver(driverId, decision, u.id)));
   }
   m = /^\/api\/v1\/admin\/logistics\/drivers\/([^/]+)\/account$/.exec(path);
-  if (m && method === "POST") return ctx.done(fromDelivery(D.linkAccount(decodeURIComponent(m[1]!), s(b["accountId"]))));
+  if (m && method === "POST") {
+    const driverId = decodeURIComponent(m[1]!);
+    const rawId = b["accountId"];
+    const rawEmail = b["accountEmail"];
+    if (rawId === null || rawEmail === null || Object.keys(b).length === 0) return ctx.done(fromDelivery(D.unlinkAccount(driverId)));
+    const email = s(rawEmail).trim().toLowerCase();
+    const id = s(rawId).trim();
+    if (!email && !id) return ctx.done(err(400, "INVALID_INPUT", "E-mail ou identifiant de compte requis (ou null pour délier)"));
+    const account = email ? ctx.findUserByEmail(email) : ctx.findUser(id);
+    if (!account) return ctx.done(err(400, "INVALID_INPUT", "Compte livreur introuvable"));
+    if (account.role !== "DRIVER") return ctx.done(err(400, "INVALID_INPUT", "Ce compte n'est pas un compte livreur"));
+    return ctx.done(fromDelivery(D.reassignAccount(account.id, driverId)));
+  }
   m = /^\/api\/v1\/admin\/logistics\/drivers\/([^/]+)\/availability$/.exec(path);
   if (m && method === "POST") {
     const status = s(b["status"]) === "SUSPENDED" ? "SUSPENDED" : s(b["status"]) === "AVAILABLE" ? "AVAILABLE" : s(b["status"]) === "UNAVAILABLE" ? "UNAVAILABLE" : null;
@@ -204,6 +242,7 @@ async function driverRoutes(req: RequestInfo, ctx: DeliveryCtx): Promise<ApiResp
   const { method, path } = req;
   const u = ctx.user;
   if (!u) return ctx.done(err(401, "UNAUTHENTICATED", "Connexion requise"));
+  if (u.role !== "DRIVER") return ctx.done(err(403, "FORBIDDEN", "Ce compte n'a pas accès à l'espace livreur"));
   const driver = ctx.delivery.driverByAccount(u.id);
   if (!driver) return ctx.done(err(403, "FORBIDDEN", "Ce compte n'est pas associé à un livreur"));
   if (!driver.active || driver.verification !== "VERIFIED") return ctx.done(err(403, "FORBIDDEN", "Compte livreur non vérifié"));

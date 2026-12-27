@@ -16,9 +16,18 @@ describe("application livreur", () => {
     expect(await screen.findByLabelText("Adresse e-mail")).toBeInTheDocument();
   });
 
-  it("un compte non relié à un livreur est redirigé vers une explication, sans mission", async () => {
+  it("un compte BUYER n'a pas accès à l'espace livreur", async () => {
     const s = fakeServer({
       "GET /api/v1/auth/me": () => ({ body: { user: { id: "acc_9", email: "b@x.sn", name: "Binta", role: "BUYER" } } }),
+    });
+    renderApp(<App />, s.fetchFn);
+    expect(await screen.findByText("Espace livreur")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accepter" })).not.toBeInTheDocument();
+  });
+
+  it("un compte DRIVER non relié à une fiche est redirigé vers une explication, sans mission", async () => {
+    const s = fakeServer({
+      "GET /api/v1/auth/me": () => ({ body: { user: { id: "acc_9", email: "b@x.sn", name: "Binta", role: "DRIVER" } } }),
       "GET /api/v1/driver/me": () => ({ status: 403, body: { error: { code: "FORBIDDEN", message: "Ce compte n'est pas associé à un livreur" } } }),
     });
     renderApp(<App />, s.fetchFn);
@@ -28,7 +37,7 @@ describe("application livreur", () => {
 
   it("un livreur vérifié voit ses missions et peut accepter (appel serveur)", async () => {
     const s = fakeServer({
-      "GET /api/v1/auth/me": () => ({ body: { user: { id: "acc_1", email: "l@x.sn", name: "Moussa", role: "BUYER" } } }),
+      "GET /api/v1/auth/me": () => ({ body: { user: { id: "acc_1", email: "l@x.sn", name: "Moussa", role: "DRIVER" } } }),
       "GET /api/v1/driver/me": () => ({ body: { driver, missions: [mission()] } }),
       "POST /api/v1/driver/missions/m1/accept": () => ({ body: mission({ state: "ACCEPTED", acceptedAt: 2_000 }) }),
     });
