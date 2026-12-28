@@ -211,6 +211,11 @@ export interface Order {
 }
 export interface Config {
     currency: string;
+    coverage: {
+        country: string;
+        launch: { id: string; name: string; kind: "REGION" | "COUNTRY" | "SUBREGION" | "CONTINENT" | "WORLD" };
+        roadmap: Array<{ id: string; name: string; kind: "REGION" | "COUNTRY" | "SUBREGION" | "CONTINENT" | "WORLD" }>;
+    };
     paymentMethods: Array<{
         id: string;
         label: string;

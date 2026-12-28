@@ -8,7 +8,7 @@ Erreurs : `{ "error": { "code", "message" } }`. 401 non connecté · 403 mauvais
 
 | Méthode · route | Auth | Rôle | Entrée | Sortie / remarques |
 |---|---|---|---|---|
-| GET `/config` | – | – | – | devise, moyens de paiement réellement configurés (vide aujourd'hui), `testMode` |
+| GET `/config` | – | – | – | devise, `coverage` (périmètre de lancement et feuille de route), moyens de paiement réellement configurés (vide aujourd'hui), `testMode` |
 | GET `/products` | – | – | `search, category, sort(price_asc/desc/new), minPrice, maxPrice (centimes), store (slug), inStock, limit≤100, offset` | `{total, items, facets{priceMinMinor, priceMaxMinor, stores[]}}` (pertinence : titre avant description) ; seuls les produits approuvés de boutiques validées |
 | GET `/search/suggest` | – | – | `q` (≥2 caractères) | `{products[], categories[]}` limités, produits approuvés uniquement |
 | GET `/products/:id` | – | – | – | produit ou 404 |
@@ -70,6 +70,7 @@ Erreurs : `{ "error": { "code", "message" } }`. 401 non connecté · 403 mauvais
 | Persistance PostgreSQL (`packages/db`) | **Branchée** à l'API (`PERSISTENCE=postgres`) pour la boutique, les paiements/commandes, le centre d'opérations et la logistique ; les autres services restent en mémoire |
 | Plan de pièce (`packages/spatial`) | Démo autonome ; **non intégré** à la fiche produit (dimensions affichées seulement) |
 | Livraison : frais | Forfait provisoire de 2 000 FCFA par vendeur (grille La Poste en v2) |
+| Périmètre géographique | Région de Dakar au lancement (`coverage.launch`) ; aucune validation d'adresse hors Dakar pour l'instant |
 | Upload d'images | Cloudinary c?t? vendeur (JPEG/PNG/WebP, 5 Mo, 8 max) ; non configur? = upload d?sactiv? |
 | Notifications e-mail/SMS | Absentes |
 | Admin : second approbateur | Un seul admin de test ; la double validation Ops exige deux comptes admin |

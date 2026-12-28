@@ -11,10 +11,10 @@ import { fcfa } from "@/lib/seo";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: { absolute: "ÑAKUL DARA — La marketplace au Sénégal" },
-  description: "Téléphones, mode, maison et plus : comparez les produits de vendeurs du Sénégal, commandez en ligne et suivez votre livraison.",
+  title: { absolute: "ÑAKUL DARA — La marketplace à Dakar" },
+  description: "Téléphones, mode, maison et plus : comparez les produits de vendeurs de la région de Dakar, commandez en ligne et suivez votre livraison.",
   alternates: { canonical: "/" },
-  openGraph: { title: "ÑAKUL DARA — La marketplace au Sénégal", url: "/" },
+  openGraph: { title: "ÑAKUL DARA — La marketplace à Dakar", url: "/" },
 };
 
 const assurances = [
@@ -37,7 +37,7 @@ export default async function Home() {
     <div className="space-y-14 sm:space-y-20">
       <section className="grid items-center gap-8 md:grid-cols-[1.15fr_1fr]">
         <div>
-          <h1 className="font-display text-step-3 font-extrabold text-ocean-900">Tout ce qu'il vous faut, auprès de vendeurs du Sénégal.</h1>
+          <h1 className="font-display text-step-3 font-extrabold text-ocean-900">Tout ce qu'il vous faut, auprès de vendeurs de la région de Dakar.</h1>
           <p className="mt-4 max-w-prose text-step-1 text-ink-soft">Comparez les produits de plusieurs boutiques, commandez en ligne et suivez votre livraison depuis votre compte.</p>
           <form action="/recherche" method="get" role="search" className="mt-6 flex max-w-xl gap-2">
             <label htmlFor="home-q" className="sr-only">Rechercher un produit</label>

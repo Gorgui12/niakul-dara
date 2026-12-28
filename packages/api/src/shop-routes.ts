@@ -1,3 +1,4 @@
+import { getCountryConfig } from "@nakul/config-country";
 import type { DeliveryService } from "@nakul/delivery";
 import type { Marketplace, User, Result, Moderation, StoreStatus } from "@nakul/marketplace";
 import type { FakeProvider, PaymentPort, PaymentService } from "@nakul/payments";
@@ -172,7 +173,8 @@ async function shopRouteInner(req: RequestInfo, d: ShopDeps): Promise<ApiRespons
 
   // ───── public ─────
   if (route === "GET /api/v1/config") {
-    return done(json(200, { currency: "XOF", paymentMethods: d.paymentMethods, testMode: d.test !== null, paymentsAvailable: d.paymentMethods.length > 0 || d.test !== null }));
+    const country = getCountryConfig("SN");
+    return done(json(200, { currency: country.currency.code, coverage: country.coverage, paymentMethods: d.paymentMethods, testMode: d.test !== null, paymentsAvailable: d.paymentMethods.length > 0 || d.test !== null }));
   }
   if (route === "GET /api/v1/products") {
     return done(json(200, M.listProducts({

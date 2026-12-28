@@ -137,7 +137,7 @@ test.describe("SEO : HTML initial, métadonnées, indexation", () => {
 
   test("page d'accueil : titre et description propres, aucun faux avis", async ({ request }) => {
     const html = await (await request.get(`${STORE}/`)).text();
-    expect(title(html)).toContain("La marketplace au Sénégal");
+    expect(title(html)).toContain("La marketplace à Dakar");
     expect(meta(html, "name", "description")!.length).toBeGreaterThan(60);
     expect(meta(html, "property", "og:image")).toMatch(/opengraph-image/);
     expect(html).not.toMatch(/aggregateRating|"review"/);

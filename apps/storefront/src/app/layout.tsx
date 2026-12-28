@@ -18,7 +18,7 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { default: `${SITE_NAME} — ${SITE_TAGLINE}`, template: `%s | ${SITE_NAME}` },
-  description: "Marketplace multi-vendeurs au Sénégal : téléphones, mode, maison et plus. Comparez, commandez en ligne et suivez votre livraison.",
+  description: "Marketplace multi-vendeurs dans la région de Dakar : téléphones, mode, maison et plus. Comparez, commandez en ligne et suivez votre livraison.",
   applicationName: SITE_NAME,
   openGraph: { type: "website", siteName: SITE_NAME, locale: "fr_SN" },
   twitter: { card: "summary_large_image" },

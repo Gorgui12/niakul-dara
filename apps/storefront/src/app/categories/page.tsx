@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Toutes les catégories",
-  description: "Parcourez toutes les catégories ÑAKUL DARA : téléphones, mode, maison et plus, proposées par des vendeurs du Sénégal.",
+  description: "Parcourez toutes les catégories ÑAKUL DARA : téléphones, mode, maison et plus, proposées par des vendeurs de la région de Dakar.",
   alternates: { canonical: "/categories" },
 };
 

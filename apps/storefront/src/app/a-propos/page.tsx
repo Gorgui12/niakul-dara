@@ -4,15 +4,16 @@ import { ContentPage } from "@/components/ContentPage";
 
 export const metadata: Metadata = {
   title: "À propos",
-  description: "ÑAKUL DARA est une marketplace généraliste multi-vendeurs pensée pour le Sénégal : plusieurs catégories, plusieurs vendeurs, suivi de livraison.",
+  description: "ÑAKUL DARA est une marketplace généraliste multi-vendeurs lancée dans la région de Dakar : plusieurs catégories, plusieurs vendeurs, suivi de livraison.",
   alternates: { canonical: "/a-propos" },
 };
 
 export default function About() {
   return (
     <ContentPage title="À propos de ÑAKUL DARA" path="/a-propos">
-      <p>ÑAKUL DARA est une marketplace multi-vendeurs conçue d'abord pour le Sénégal. Des vendeurs indépendants y publient leurs produits ; nous fournissons le paiement en ligne, le suivi de livraison et le service après-vente.</p>
+      <p>ÑAKUL DARA est une marketplace multi-vendeurs lancée dans la région de Dakar. Des vendeurs indépendants y publient leurs produits ; nous fournissons le paiement en ligne, le suivi de livraison et le service après-vente.</p>
       <h2>Notre approche</h2>
+      <p>Nous commençons par la région de Dakar afin de maîtriser la qualité de service avant d'étendre progressivement la plateforme à tout le Sénégal, puis à l'Afrique de l'Ouest, à l'Afrique et au-delà.</p>
       <ul>
         <li>Des caractéristiques adaptées à chaque catégorie de produits, renseignées par les vendeurs.</li>
         <li>Des vendeurs examinés avant d'être autorisés à vendre.</li>

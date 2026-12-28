@@ -4,6 +4,8 @@ import type { CountryConfig } from "./types.js";
  * Configuration du Sénégal. Décisions du fondateur :
  * - prestataire de paiement : UnitechPay (Wave + Orange Money), en remplacement de PayDunya (reporté v2) ;
  * - ÑAKUL DARA détient elle-même les fonds des clients (revue juridique encore EN ATTENTE) ;
+ * - périmètre de lancement limité à la région de Dakar, avec extension progressive vers tout le Sénégal,
+ *   l'Afrique de l'Ouest, l'Afrique puis le monde ;
  * - livraison du dernier kilomètre : application livreur interne `@nakul/delivery` au lancement ;
  *   l'automatisation La Poste Sénégal est reportée à une version ultérieure.
  * Les autres valeurs (SLA, commission, délais) sont des HYPOTHÈSES à valider.
@@ -11,6 +13,16 @@ import type { CountryConfig } from "./types.js";
 export const senegal: CountryConfig = {
   country: "SN",
   name: "Sénégal",
+  coverage: {
+    country: "SN",
+    launch: { id: "SN-DK", name: "Région de Dakar", kind: "REGION" },
+    roadmap: [
+      { id: "SN", name: "Sénégal", kind: "COUNTRY" },
+      { id: "AFRICA-WEST", name: "Afrique de l'Ouest", kind: "SUBREGION" },
+      { id: "AFRICA", name: "Afrique", kind: "CONTINENT" },
+      { id: "WORLD", name: "Monde", kind: "WORLD" },
+    ],
+  },
   currency: { code: "XOF", minorUnitDecimals: 0 },
   languages: ["fr"],
   defaultLanguage: "fr",

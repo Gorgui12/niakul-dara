@@ -8,7 +8,7 @@ Prestataire d'encaissement retenu : **https://api.unitech.sn/api**. Le code vit 
 Aucune interface de paiement à développer : un seul appel `POST ?action=create_checkout` avec le montant,
 `order_reference`, `success_url`, `cancel_url` et les informations client crée une page UnitechPay où l'acheteur
 choisit son pays (SN, CI, TG, BF, BJ), son opérateur (Wave, Orange Money, MTN MoMo, Moov Money, T-Money), saisit
-son numéro et valide (OTP, QR code et erreurs gérés par UnitechPay).
+son numéro et valide (OTP, QR code et erreurs gérés par UnitechPay). La liste des pays n'est pas encore restreinte côté application : au lancement, le périmètre servi reste la région de Dakar (`config-country`).
 
 1. `POST /api/v1/orders` crée la commande et son paiement (`PENDING`) puis appelle `create_checkout` via
    `createPaymentInitiation` (`packages/api/src/payment-runtime.ts`).

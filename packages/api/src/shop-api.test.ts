@@ -179,7 +179,7 @@ describe("API boutique", () => {
     const c = client(false);
     expect((await c.call("POST", "/dev/payments/x/simulate", {})).status).toBe(404);
     const cfg = await c.call("GET", "/api/v1/config");
-    expect(cfg.body).toMatchObject({ testMode: false, paymentMethods: [], paymentsAvailable: false });
+    expect(cfg.body).toMatchObject({ testMode: false, paymentMethods: [], paymentsAvailable: false, currency: "XOF", coverage: { launch: { id: "SN-DK", kind: "REGION" } } });
   });
   it("DEV_MODE refusé en production", () => {
     expect(() => loadConfig({ ...env, DEV_MODE: "1", NODE_ENV: "production" })).toThrow(/DEV_MODE/);

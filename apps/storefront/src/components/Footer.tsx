@@ -11,7 +11,7 @@ export function Footer({ categories }: { categories: Category[] }) {
       <div className="container-page grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-4">
         <div className="sm:col-span-2 lg:col-span-1">
           <p className="font-display text-2xl font-extrabold text-white">ÑAKUL DARA</p>
-          <p className="mt-2 max-w-xs text-sm text-ocean-200">Une marketplace multi-vendeurs : des produits de toutes catégories auprès de vendeurs du Sénégal, avec un suivi de livraison.</p>
+          <p className="mt-2 max-w-xs text-sm text-ocean-200">Une marketplace multi-vendeurs : des produits de toutes catégories auprès de vendeurs de la région de Dakar, avec un suivi de livraison.</p>
           <p className="mt-4 text-sm">
             {CONTACT.email ? <>Écrire : <a className="font-semibold text-white" href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a></> : <Link href="/contact" className="font-semibold text-white">Nous contacter</Link>}
           </p>

@@ -8,6 +8,13 @@ describe("config-country", () => {
     expect(sn.timezone).toBe("Africa/Dakar");
   });
 
+  it("lance la région de Dakar puis étend progressivement la couverture", () => {
+    const sn = getCountryConfig("SN");
+    expect(sn.coverage.launch).toEqual({ id: "SN-DK", name: "Région de Dakar", kind: "REGION" });
+    expect(sn.coverage.roadmap.map((s) => s.id)).toEqual(["SN", "AFRICA-WEST", "AFRICA", "WORLD"]);
+    expect(sn.coverage.country).toBe("SN");
+  });
+
   it("La Poste Sénégal : intégration API reportée, capacités renseignées pour la v2", () => {
     const poste = getCountryConfig("SN").carriers.find((c) => c.id === "la_poste_sn");
     expect(poste?.enabled).toBe(false);

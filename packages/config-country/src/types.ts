@@ -58,9 +58,24 @@ export interface FundsHoldingConfig {
   legalReview: "PENDING" | "CLEARED";
 }
 
+export type CoverageScopeKind = "REGION" | "COUNTRY" | "SUBREGION" | "CONTINENT" | "WORLD";
+
+export interface CoverageScope {
+  id: string;
+  name: string;
+  kind: CoverageScopeKind;
+}
+
+export interface CoverageConfig {
+  country: CountryCode;
+  launch: CoverageScope;
+  roadmap: readonly CoverageScope[];
+}
+
 export interface CountryConfig {
   country: CountryCode;
   name: string;
+  coverage: CoverageConfig;
   currency: CurrencyConfig;
   languages: readonly string[];
   defaultLanguage: string;

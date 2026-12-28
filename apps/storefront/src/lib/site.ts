@@ -1,5 +1,5 @@
 export const SITE_NAME = "ÑAKUL DARA";
-export const SITE_TAGLINE = "La marketplace multi-vendeurs du Sénégal";
+export const SITE_TAGLINE = "La marketplace multi-vendeurs de la région de Dakar";
 
 /** URL publique du site. En production elle doit être définie (canoniques, sitemap, Open Graph). */
 export const SITE_URL = (process.env["NEXT_PUBLIC_SITE_URL"] ?? "http://localhost:5173").replace(/\/+$/, "");

@@ -5,7 +5,7 @@ juridique. Tout ce qui touche à la réglementation est à **vérifier** par un 
 
 ## 1. Contexte factuel
 
-- ÑAKUL DARA est une marketplace multi-vendeurs, basée à Dakar, ciblant d'abord le Sénégal puis l'Afrique de l'Ouest.
+- ÑAKUL DARA est une marketplace multi-vendeurs, basée à Dakar, lancée dans la **région de Dakar** avant extension à tout le Sénégal, puis l'Afrique de l'Ouest, l'Afrique et le monde.
 - Le client paie en ligne via **UnitechPay** (agrégateur Wave/Orange Money ; PayDunya est une alternative étudiée en v2). Le paiement à la livraison n'existe pas au lancement.
 - **ÑAKUL DARA encaisse et détient les fonds** du client (décision de l'entrepreneur). Les fonds restent en attente
   jusqu'à la livraison confirmée, puis la plateforme prélève sa commission (10 % dans la configuration actuelle,

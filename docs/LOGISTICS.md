@@ -82,7 +82,7 @@ Mobile-first. Connexion réservée au **rôle `DRIVER`** (`LoginForm allowedRole
 | Preuve photo | stockage média, signature/upload sécurisé, contrôle qualité |
 | Reprise après échec terminal | réouverture d'une mission `FAILED` (aujourd'hui : nouvelle mission) |
 | Notifications destinataire | canal e-mail/SMS/push (transmission du code de remise) |
-| Zones et tarifs de livraison | découpage géographique, grille tarifaire (La Poste en v2) |
+| Zones et tarifs de livraison | périmètre de lancement limité à la région de Dakar (`config-country.coverage.launch`), mais aucun contrôle géographique n'est encore appliqué aux adresses ni aux affectations ; découpage communal et grille tarifaire à définir |
 | Planification / tournées | optimisation de tournée (aucune IA décisionnaire) |
 
 ## 10. Tests (exécutés)

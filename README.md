@@ -1,6 +1,6 @@
 # ÑAKUL DARA
 
-Marketplace généraliste multi-vendeurs pensée pour le Sénégal (téléphones, informatique, mode, beauté, maison, électroménager, sport…), construite sur un noyau indépendant du pays
+Marketplace généraliste multi-vendeurs lancée dans la **région de Dakar** (Sénégal) (téléphones, informatique, mode, beauté, maison, électroménager, sport…), construite sur un noyau indépendant du pays
 (principe **CORE ≠ COUNTRY** : tout ce qui est propre au Sénégal vit dans `config-country`).
 
 ## État du projet
@@ -15,7 +15,7 @@ Voir `docs/MISE-EN-PRODUCTION.md`.
 
 | Package | Rôle |
 |---|---|
-| `config-country` | Configuration Sénégal : XOF, fuseau, commission, délais, moyens de paiement UnitechPay, retraits |
+| `config-country` | Configuration Sénégal : périmètre de lancement (région de Dakar) et feuille de route d'extension, XOF, fuseau, commission, délais, moyens de paiement UnitechPay, retraits |
 | `domain` | Machine à états de la sous-commande vendeur, acteurs et preuves exigées |
 | `ledger` | Comptabilité en partie double : immuable, idempotente, soldes dérivés (ventilés par devise) |
 | `finance` | Noyau financier : devises/précision, commissions versionnées, lots de reversement, remboursements plafonnés, rapprochement |
@@ -98,6 +98,7 @@ Contrat HTTP, audit des fonctionnalités et limites : `docs/API.md`. Espace vend
 
 ## Décisions confirmées
 
+- Périmètre géographique : **région de Dakar uniquement au lancement** (`coverage.launch` dans `config-country`), avec extension progressive — tout le Sénégal → Afrique de l'Ouest → Afrique → monde (`coverage.roadmap`). Le périmètre est exposé par `GET /api/v1/config` ; aucun blocage des adresses hors Dakar n'est encore appliqué au checkout ni à la logistique.
 - Logistique : **application livreur interne** (`@nakul/delivery`) au lancement ; automatisation **La Poste Sénégal reportée en v2**.
 - Paiement à la livraison : **non disponible au lancement**.
 - Prestataire de paiement : **UnitechPay** (Wave + Orange Money). **PayDunya reporté en v2**. **ÑAKUL DARA détient les fonds** (point juridique ouvert : `docs/NOTE-AVOCAT.md`).

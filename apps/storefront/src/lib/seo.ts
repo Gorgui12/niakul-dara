@@ -25,7 +25,7 @@ export const organizationLd = () => ({
   "@type": "Organization",
   name: SITE_NAME,
   url: absoluteUrl("/"),
-  areaServed: { "@type": "Country", name: "Sénégal" },
+  areaServed: { "@type": "AdministrativeArea", name: "Région de Dakar" },
 });
 
 export const websiteLd = () => ({

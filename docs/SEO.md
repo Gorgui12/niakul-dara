@@ -57,9 +57,9 @@ Redirections permanentes (308) : `/produits/<id>` → `/produits/<slug>` ; `/cat
 - `sitemap.xml` (natif) généré depuis `GET /api/v1/catalog/feed` et `GET /api/v1/help/articles` : accueil, pages d'information, guides, **centre d'aide (`/aide` et articles publiés)**, catégories (et leurs pages de pagination), vendeurs ayant au moins un produit visible, produits visibles avec `lastmod` = date de modification réelle. Exclut panier, compte, commande, recherche, pages légales provisoires, produits en attente/refusés, boutiques non validées. Garde-fou à 50 000 URL : au-delà il faut segmenter (`generateSitemaps`) — pas nécessaire au volume de lancement.
 - Un produit ajouté, modifié ou retiré apparaît/disparaît via l'invalidation du tag `catalog`.
 
-## 7. Stratégie de contenu (Sénégal, français)
+## 7. Stratégie de contenu (région de Dakar, français)
 
-Principe : couvrir des intentions réelles avec de l'information vérifiable, sans pages creuses.
+Principe : couvrir des intentions réelles avec de l'information vérifiable, sans pages creuses. Cibler le périmètre réellement servi au lancement (région de Dakar) ; ne pas revendiquer une couverture nationale ou continentale avant l'extension (`coverage.roadmap` dans `config-country`).
 - **Hubs** : une page par catégorie réellement alimentée (texte généré depuis les données : nombre de produits, vendeurs, prix à partir de).
 - **Guides** (4 publiés, rédigés réellement) : smartphone neuf ou reconditionné, choisir sa taille (vêtements, chaussures), mesurer sa pièce, choisir un canapé. Chaque guide renvoie vers de vraies catégories ; les catégories renvoient vers leurs guides.
 - **À produire ensuite** (nécessite de vrais produits et savoir-faire local, pas du remplissage) : comparatifs (matériaux, tailles de lit), guide livraison selon la région, entretien du bois, budget d'aménagement. Chaque guide doit être publié seulement s'il apporte une information utile.
