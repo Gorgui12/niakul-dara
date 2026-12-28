@@ -28,6 +28,10 @@ const env = {
   ...(process.env["UNITECHPAY_WEBHOOK_URL"] ? { UNITECHPAY_WEBHOOK_URL: process.env["UNITECHPAY_WEBHOOK_URL"] } : {}),
   ...(process.env["PAYMENT_CURRENCY"] ? { PAYMENT_CURRENCY: process.env["PAYMENT_CURRENCY"] } : {}),
   ...(process.env["STOREFRONT_URL"] ? { STOREFRONT_URL: process.env["STOREFRONT_URL"] } : {}),
+  ...(process.env["CLOUDINARY_CLOUD_NAME"] ? { CLOUDINARY_CLOUD_NAME: process.env["CLOUDINARY_CLOUD_NAME"] } : {}),
+  ...(process.env["CLOUDINARY_API_KEY"] ? { CLOUDINARY_API_KEY: process.env["CLOUDINARY_API_KEY"] } : {}),
+  ...(process.env["CLOUDINARY_API_SECRET"] ? { CLOUDINARY_API_SECRET: process.env["CLOUDINARY_API_SECRET"] } : {}),
+  ...(process.env["CLOUDINARY_FOLDER"] ? { CLOUDINARY_FOLDER: process.env["CLOUDINARY_FOLDER"] } : {}),
 };
 await main(env);
 const exp = Date.now() + 8 * 3_600_000;
