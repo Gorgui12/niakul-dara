@@ -5,6 +5,7 @@ vi.mock("next/image", () => ({
   default: ({ src, alt, onError }: { src: string; alt: string; onError?: () => void }) => <img src={src} alt={alt} onError={onError} />,
 }));
 
+import { cloudinaryDisplayUrl } from "@nakul/api-client";
 import { ProductVisual } from "./media.js";
 import { ProductGallery } from "../app/produits/[slug]/ProductGallery.js";
 
@@ -20,14 +21,21 @@ describe("ProductVisual", () => {
 
   it("utilise l'alt du vendeur, puis le titre par défaut", () => {
     const { container, rerender } = render(<ProductVisual title="Canapé 3 places" imageUrl={first} alt="Canapé tissu gris" />);
-    expect(screen.getByRole("img", { name: "Canapé tissu gris" }).getAttribute("src")).toBe(first);
+    expect(screen.getByRole("img", { name: "Canapé tissu gris" }).getAttribute("src")).toBe(cloudinaryDisplayUrl(first, 1200));
     rerender(<ProductVisual title="Canapé 3 places" imageUrl={first} alt="" />);
     expect(container.querySelector("img")!.getAttribute("alt")).toBe("");
   });
 
-  it("revient au remplacement si le fichier distant ne charge pas", () => {
-    render(<ProductVisual title="Canapé 3 places" imageUrl={first} />);
+  it("sert les photos directement depuis Cloudinary sans proxy de optimisation", () => {
+    render(<ProductVisual title="Canapé 3 places" imageUrl={first} width={160} sizes="80px" />);
+    expect(screen.getByRole("img", { name: "Canapé 3 places" }).getAttribute("src")).toBe(cloudinaryDisplayUrl(first, 160));
+  });
+
+  it("revient au remplacement si le fichier distant ne charge pas ou l'hôte n'est pas autorisé", () => {
+    const { rerender } = render(<ProductVisual title="Canapé 3 places" imageUrl={first} />);
     fireEvent.error(screen.getByRole("img", { name: "Canapé 3 places" }));
+    expect(screen.getByRole("img", { name: "Photo à venir : Canapé 3 places" })).toBeTruthy();
+    rerender(<ProductVisual title="Canapé 3 places" imageUrl="https://evil.example/a.png" />);
     expect(screen.getByRole("img", { name: "Photo à venir : Canapé 3 places" })).toBeTruthy();
   });
 });
@@ -38,11 +46,11 @@ describe("ProductGallery", () => {
     const thumbs = screen.getAllByRole("button", { name: /Voir la photo/ });
     expect(thumbs).toHaveLength(2);
     expect(thumbs[0]!.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("img", { name: "Vue de face" }).getAttribute("src")).toBe(first);
+    expect(screen.getByRole("img", { name: "Vue de face" }).getAttribute("src")).toBe(cloudinaryDisplayUrl(first, 1200));
 
     fireEvent.click(thumbs[1]!);
     expect(thumbs[1]!.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("img", { name: "Vue de dos" }).getAttribute("src")).toBe(second);
+    expect(screen.getByRole("img", { name: "Vue de dos" }).getAttribute("src")).toBe(cloudinaryDisplayUrl(second, 1200));
   });
 
   it("ne rend pas de miniatures ni de fausse photo sans images", () => {

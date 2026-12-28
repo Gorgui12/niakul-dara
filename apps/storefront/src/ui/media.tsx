@@ -38,7 +38,7 @@ export function Glyph({ icon, className }: { icon: string | undefined; className
  * Visuel produit : photo r?elle (Cloudinary) si disponible, sinon silhouette de remplacement.
  * Le remplacement est annonc? comme tel et ne pr?tend jamais montrer le produit.
  */
-export function ProductVisual({ title, icon, imageUrl, alt, className, ratio = "4/3", sizes, priority }: { title: string; icon?: string | undefined; imageUrl?: string | null; alt?: string | undefined; className?: string; ratio?: "4/3" | "1/1"; sizes?: string; priority?: boolean }) {
+export function ProductVisual({ title, icon, imageUrl, alt, className, ratio = "4/3", sizes, priority, width }: { title: string; icon?: string | undefined; imageUrl?: string | null; alt?: string | undefined; className?: string; ratio?: "4/3" | "1/1"; sizes?: string; priority?: boolean; width?: number | undefined }) {
   const box = cx("relative flex items-center justify-center overflow-hidden rounded-ctl bg-ocean-50 text-ocean-600", ratio === "1/1" ? "aspect-square" : "aspect-[4/3]", className);
   const fallback = (
     <div role="img" aria-label={`Photo à venir : ${title}`} className={box}>
@@ -49,7 +49,7 @@ export function ProductVisual({ title, icon, imageUrl, alt, className, ratio = "
   if (imageUrl) {
     return (
       <div className={box}>
-        <ProductPhoto src={imageUrl} alt={alt === undefined ? title : alt} sizes={sizes ?? "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"} priority={priority} className="object-cover transition-transform duration-base group-hover:scale-[1.02]" fallback={fallback} />
+        <ProductPhoto src={imageUrl} alt={alt === undefined ? title : alt} sizes={sizes ?? "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"} priority={priority} width={width} className="object-cover transition-transform duration-base group-hover:scale-[1.02]" fallback={fallback} />
       </div>
     );
   }
