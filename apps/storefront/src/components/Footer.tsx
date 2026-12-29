@@ -8,9 +8,16 @@ const a = "no-underline hover:text-ocean-700 hover:underline";
 export function Footer({ categories }: { categories: Category[] }) {
   return (
     <footer className="mt-10 bg-ocean-900 text-ocean-100">
+      <div className="wax-border" aria-hidden />
       <div className="container-page grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-4">
         <div className="sm:col-span-2 lg:col-span-1">
-          <p className="font-display text-2xl font-extrabold text-white">ÑAKUL DARA</p>
+          <p className="font-display text-2xl font-extrabold text-white">ÑAKUL <span className="text-teranga">DARA</span></p>
+          <div className="mt-3 flex flex-wrap gap-1.5" aria-hidden>
+            <span className="h-2 w-8 rounded-full bg-teranga" />
+            <span className="h-2 w-5 rounded-full bg-bougain-soft2" />
+            <span className="h-2 w-5 rounded-full bg-lagoon-bright" />
+            <span className="h-2 w-5 rounded-full bg-corail-bright" />
+          </div>
           <p className="mt-2 max-w-xs text-sm text-ocean-200">Une marketplace multi-vendeurs : des produits de toutes catégories auprès de vendeurs de la région de Dakar, avec un suivi de livraison.</p>
           <p className="mt-4 text-sm">
             {CONTACT.email ? <>Écrire : <a className="font-semibold text-white" href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a></> : <Link href="/contact" className="font-semibold text-white">Nous contacter</Link>}

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { paletteFor } from "@/lib/market-palette";
 import { cx } from "./kit";
 import { ProductPhoto } from "./product-photo";
 
@@ -39,11 +40,19 @@ export function Glyph({ icon, className }: { icon: string | undefined; className
  * Le remplacement est annonc? comme tel et ne pr?tend jamais montrer le produit.
  */
 export function ProductVisual({ title, icon, imageUrl, alt, className, ratio = "4/3", sizes, priority, width }: { title: string; icon?: string | undefined; imageUrl?: string | null; alt?: string | undefined; className?: string; ratio?: "4/3" | "1/1"; sizes?: string; priority?: boolean; width?: number | undefined }) {
+  const pal = paletteFor(icon, title);
   const box = cx("relative flex items-center justify-center overflow-hidden rounded-ctl bg-ocean-50 text-ocean-600", ratio === "1/1" ? "aspect-square" : "aspect-[4/3]", className);
   const fallback = (
-    <div role="img" aria-label={`Photo à venir : ${title}`} className={box}>
-      <Glyph icon={icon} className="h-1/2 w-1/2" />
-      <span className="absolute bottom-1.5 left-2 text-xs font-medium text-ocean-800">Photo à venir</span>
+    <div role="img" aria-label={`Photo à venir : ${title}`} className={cx(box, "wax-grid-light")} style={{ backgroundColor: pal.softHex }}>
+      <svg viewBox="0 0 120 90" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden focusable="false">
+        <circle cx="104" cy="14" r="24" fill={pal.accentHex} opacity="0.16" />
+        <polygon points="0,78 26,58 52,78" fill={pal.hex} opacity="0.16" />
+        <polygon points="68,0 120,0 120,30" fill={pal.hex} opacity="0.12" />
+      </svg>
+      <span style={{ color: pal.deepHex }} className="relative mb-3 grid h-[46%] w-[46%] place-items-center rounded-full border-2 border-white bg-white/90 shadow-sm">
+        <Glyph icon={icon} className="h-3/5 w-3/5" />
+      </span>
+      <span className="absolute bottom-1.5 left-2 rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-ink shadow-sm">Photo à venir</span>
     </div>
   );
   if (imageUrl) {

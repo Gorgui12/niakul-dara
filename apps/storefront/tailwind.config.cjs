@@ -13,6 +13,13 @@ module.exports = {
         ok: { DEFAULT: "#0f7a4d", bg: "#e6f5ee" },
         warn: { DEFAULT: "#9a5b00", bg: "#fdf1dc" },
         bad: { DEFAULT: "#b3232b", bg: "#fdeaea" },
+        // Palette « Teranga / Dakar » : couleurs chaudes et vibrantes, avec variantes solid/pastel prévues pour le contraste AA.
+        teranga: { light: "#fef3c7", DEFAULT: "#f2b01e", deep: "#78350f", solid: "#f2b01e" },
+        bougain: { light: "#fce7f3", DEFAULT: "#be185d", deep: "#831843", soft2: "#f472b6" },
+        baobab: { light: "#dcfce7", DEFAULT: "#166534", deep: "#14532d" },
+        lagoon: { light: "#cffafe", DEFAULT: "#155e75", deep: "#164e63", bright: "#0891b2" },
+        corail: { light: "#ffedd5", DEFAULT: "#c2410c", deep: "#7c2d12", bright: "#ea580c" },
+        bazin: { DEFAULT: "#fdf6e7", deep: "#f3e5c3" },
       },
       fontFamily: {
         display: ["var(--font-display)", "ui-sans-serif", "system-ui", "sans-serif"],
