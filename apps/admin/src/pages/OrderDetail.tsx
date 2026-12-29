@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Badge, Button, Card, STATE_LABEL, formatMoney, paymentInfo, stateTone, useApi } from "@nakul/ui";
 import { Page, QueryBoundary, ReasonDialog, Section, errMsg } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { dateTime, duration } from "../lib/fmt.js";
 
 export function OrderDetail() {
@@ -21,14 +22,14 @@ export function OrderDetail() {
         return (
           <>
             <Card className="space-y-2 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-bold">{o.id}</h2><span className="tabular text-lg font-bold">{money(o.totalMinor)}</span></div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-xl font-bold"><Deco icon={ICONS.ShoppingBag} size={20} className="text-brand-600" />{o.id}</h2><span className="tabular text-lg font-bold">{money(o.totalMinor)}</span></div>
               <p className="text-sm text-ink-soft">Créée le {dateTime(o.createdAt)}</p>
               {o.buyer.masked
                 ? <p className="text-sm text-ink-mute">Données du client masquées : votre rôle n'y donne pas accès.</p>
                 : <p className="text-sm">{o.buyer.name} · {o.buyer.email}{o.buyer.address ? ` · ${o.buyer.address.fullName}, ${o.buyer.address.phone}, ${o.buyer.address.line}, ${o.buyer.address.city}` : ""}</p>}
               {o.problems.length > 0 && <Alert tone="danger"><ul className="list-disc pl-5">{o.problems.map((p) => <li key={p}>{p}</li>)}</ul></Alert>}
               {done && <Alert tone="success">Escalade enregistrée : un cas a été ouvert dans « Cas à traiter ». Aucun statut de commande n'a été modifié.</Alert>}
-              {o.canEscalate && <div><Button variant="secondary" onClick={() => { m.reset(); setDone(false); setOpen(true); }}>Escalader au support</Button></div>}
+              {o.canEscalate && <div><Button variant="secondary" onClick={() => { m.reset(); setDone(false); setOpen(true); }}><Deco icon={ICONS.LifeBuoy} size={16} />Escalader au support</Button></div>}
             </Card>
             <ReasonDialog open={open} title="Escalader cette commande" intro="Crée un cas pour l'équipe concernée. Cette action ne change aucun statut." label="Raison de l'escalade" minLength={5} confirmLabel="Escalader" busy={m.isPending} error={m.error ? errMsg(m.error) : null} onCancel={() => { setOpen(false); m.reset(); }} onConfirm={(r) => m.mutate(r)} />
             <Section title="Paiement" hint="Le statut vient du prestataire (webhook signé), jamais du navigateur du client.">

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { ApiError, cloudinaryDisplayUrl, type AttributeDef, type AttributeValue, type OwnProduct, type ProductImage, type StockMove } from "@nakul/api-client";
 import { Alert, Button, Card, SelectField, TextArea, TextField, formatDate, formatMoney, useApi } from "@nakul/ui";
 import { Confirmed, Page, QueryBoundary, Section } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 
 const dim = z.preprocess((v) => (v === "" || v === undefined || v === null ? undefined : Number(v)), z.number({ invalid_type_error: "Nombre requis" }).int("Entier requis").positive("> 0").max(99999).optional());
 const schema = z.object({
@@ -161,12 +162,12 @@ function Form({ initial, moves, onSaved }: { initial?: OwnProduct | undefined; m
           )}
         </Card>
         <Card className="space-y-3">
-          <h2 className="text-lg font-semibold">Publication</h2>
+          <h2 className="flex items-center gap-2 text-lg font-semibold"><Deco icon={ICONS.Eye} size={19} className="text-brand-600" />Publication</h2>
           <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-0.5 h-5 w-5" {...register("published")} /><span><strong>Publier ce produit</strong> (sinon il reste en brouillon). Même publié, il n'apparaît aux clients qu'après validation par l'équipe ÑAKUL DARA ; toute modification du titre, de la description ou du prix le remet en revue.</span></label>
         </Card>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" loading={m.isPending}>{initial ? "Enregistrer les modifications" : "Créer le produit"}</Button>
-          <Button type="button" variant="ghost" onClick={() => { if (!isDirty || window.confirm("Abandonner les modifications non enregistrées ?")) nav("/produits"); }}>Annuler</Button>
+          <Button type="submit" loading={m.isPending}><Deco icon={initial ? ICONS.Save : ICONS.Plus} size={16} />{initial ? "Enregistrer les modifications" : "Créer le produit"}</Button>
+          <Button type="button" variant="ghost" onClick={() => { if (!isDirty || window.confirm("Abandonner les modifications non enregistrées ?")) nav("/produits"); }}><Deco icon={ICONS.X} size={16} />Annuler</Button>
           {isDirty && <span role="status" className="self-center text-sm text-amber-800">Modifications non enregistrées</span>}
         </div>
       </div>
@@ -289,7 +290,7 @@ function ImagesEditor({ product }: { product: OwnProduct }) {
               <div className="flex flex-wrap gap-1">
                 <Button type="button" variant="ghost" disabled={i === 0 || saveOrder.isPending} onClick={() => move(i, -1)}>?</Button>
                 <Button type="button" variant="ghost" disabled={i === items.length - 1 || saveOrder.isPending} onClick={() => move(i, 1)}>?</Button>
-                <Button type="button" variant="ghost" disabled={remove.isPending} onClick={() => remove.mutate(img.url)}>Retirer</Button>
+                <Button type="button" variant="ghost" disabled={remove.isPending} onClick={() => remove.mutate(img.url)}><Deco icon={ICONS.Trash2} size={15} />Retirer</Button>
               </div>
             </li>
           ))}

@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError, type ImportResult } from "@nakul/api-client";
 import { Alert, Button, Card, useApi } from "@nakul/ui";
 import { Page } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { IMPORT_FIELDS, TEMPLATE, autoMap, buildRows, download, parseCsv, toCsv, type ImportKey } from "../lib/csv.js";
 
 const MAX = 500;
@@ -44,15 +45,15 @@ export function Import() {
   return (
     <Page title="Importer des produits" actions={<Link to="/produits" className="text-sm font-semibold text-brand-700 underline">← Retour aux produits</Link>}>
       <Card className="space-y-3">
-        <h2 className="text-lg font-semibold">1. Préparer le fichier</h2>
+        <h2 className="flex items-center gap-2 text-lg font-semibold"><Deco icon={ICONS.FileSpreadsheet} size={19} className="text-brand-600" />1. Préparer le fichier</h2>
         <p className="text-sm text-ink-soft">Format CSV (séparateur « ; » ou « , »), {MAX} produits maximum par import. Prix en FCFA entiers. Les produits importés passent en modération comme les autres. Les fichiers Excel (.xlsx) ne sont pas lus : enregistrez-les en CSV.</p>
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="secondary" onClick={() => download("modele-import-produits.csv", TEMPLATE)}>Télécharger le modèle</Button>
-          <Link to="/produits/import-jumia" className="text-sm font-semibold text-brand-700 underline">Vous venez de Jumia ? Utilisez l'assistant d'import Jumia (.xlsx accepté)</Link>
+          <Button variant="secondary" onClick={() => download("modele-import-produits.csv", TEMPLATE)}><Deco icon={ICONS.Download} size={16} />Télécharger le modèle</Button>
+          <Link to="/produits/import-jumia" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 underline"><Deco icon={ICONS.FileSpreadsheet} size={15} />Vous venez de Jumia ? Utilisez l'assistant d'import Jumia (.xlsx accepté)</Link>
         </div>
       </Card>
       <Card className="space-y-3">
-        <h2 className="text-lg font-semibold">2. Choisir le fichier</h2>
+        <h2 className="flex items-center gap-2 text-lg font-semibold"><Deco icon={ICONS.FileUp} size={19} className="text-brand-600" />2. Choisir le fichier</h2>
         <label className="block text-sm font-medium" htmlFor="csv">Fichier CSV</label>
         <input id="csv" type="file" accept=".csv,.txt,text/csv" onChange={(e) => void onFile(e.target.files?.[0])} className="block w-full text-sm" />
         {readError && <Alert tone="danger">{readError}</Alert>}
@@ -62,7 +63,7 @@ export function Import() {
 
       {file && map && (
         <Card className="space-y-4">
-          <h2 className="text-lg font-semibold">3. Faire correspondre les colonnes</h2>
+          <h2 className="flex items-center gap-2 text-lg font-semibold"><Deco icon={ICONS.Link2} size={19} className="text-brand-600" />3. Faire correspondre les colonnes</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             {IMPORT_FIELDS.map((f) => (
               <div key={f.key}>
@@ -78,7 +79,7 @@ export function Import() {
           <div role="region" tabIndex={0} aria-label="Aperçu du fichier (défilable)" className="overflow-x-auto"><table className="w-full text-left text-xs"><caption className="mb-1 text-left text-sm font-medium">Aperçu des 5 premières lignes (telles qu'elles seront envoyées)</caption>
             <thead className="bg-mist"><tr>{IMPORT_FIELDS.map((f) => <th key={f.key} className="p-2">{f.label}</th>)}</tr></thead>
             <tbody>{rows.slice(0, 5).map((r, i) => <tr key={i} className="border-t border-slate-100">{IMPORT_FIELDS.map((f) => <td key={f.key} className="max-w-[10rem] truncate p-2">{r[f.key] === null || r[f.key] === undefined || r[f.key] === "" ? <span className="text-red-700">—</span> : String(r[f.key])}</td>)}</tr>)}</tbody></table></div>
-          <Button loading={run.isPending && run.variables === true} disabled={missing.length > 0 || tooMany || run.isPending} onClick={() => run.mutate(true)}>4. Vérifier le fichier (rien n'est créé)</Button>
+          <Button loading={run.isPending && run.variables === true} disabled={missing.length > 0 || tooMany || run.isPending} onClick={() => run.mutate(true)}><Deco icon={ICONS.ScanSearch} size={16} />4. Vérifier le fichier (rien n'est créé)</Button>
         </Card>
       )}
 
@@ -96,9 +97,9 @@ export function Import() {
               <tbody>{report.results.filter((r) => !r.ok).map((r) => <tr key={r.line} className="border-t border-slate-100"><td className="tabular p-2">{r.line + 1}</td><td className="p-2">{r.error}</td></tr>)}</tbody></table></div>
           )}
           <div className="flex flex-wrap gap-2">
-            {!real && report.valid > 0 && <Button loading={run.isPending} onClick={() => run.mutate(false)}>Importer les {report.valid} ligne{report.valid > 1 ? "s" : ""} valide{report.valid > 1 ? "s" : ""}</Button>}
-            {report.invalid > 0 && <Button variant="secondary" onClick={errorReport}>Télécharger le rapport d'erreurs</Button>}
-            {real && <Link to="/produits" className="self-center text-sm font-semibold text-brand-700 underline">Voir mes produits</Link>}
+            {!real && report.valid > 0 && <Button loading={run.isPending} onClick={() => run.mutate(false)}><Deco icon={ICONS.Upload} size={16} />{`Importer les ${report.valid} ligne${report.valid > 1 ? "s" : ""} valide${report.valid > 1 ? "s" : ""}`}</Button>}
+            {report.invalid > 0 && <Button variant="secondary" onClick={errorReport}><Deco icon={ICONS.Download} size={16} />Télécharger le rapport d'erreurs</Button>}
+            {real && <Link to="/produits" className="inline-flex items-center gap-1.5 self-center text-sm font-semibold text-brand-700 underline"><Deco icon={ICONS.ArrowRight} size={14} />Voir mes produits</Link>}
           </div>
         </Card>
       )}

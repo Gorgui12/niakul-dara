@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Badge, Button, Card, EmptyState, formatMoney, useApi, type Tone } from "@nakul/ui";
+import { Alert, Badge, Button, Card, formatMoney, useApi, type Tone } from "@nakul/ui";
 import type { AdminSettlementBatch, SettlementBatchStatus } from "@nakul/api-client";
-import { ConfirmDialog, Page, QueryBoundary, ReasonDialog, Section, errMsg, useUrlState } from "../components/ui.js";
+import { ConfirmDialog, Page, QueryBoundary, ReasonDialog, Section, errMsg, useUrlState, EmptyState } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { dateTime } from "../lib/fmt.js";
 import { useCan } from "../lib/perm.js";
 
@@ -46,7 +47,7 @@ function Row({ b }: { b: AdminSettlementBatch }) {
       {m.error && <Alert tone="danger">{errMsg(m.error)}</Alert>}
       {b.allowedActions.length > 0 ? (
         <div className="flex flex-wrap gap-2">
-          {b.allowedActions.map((a) => <Button key={a} variant={a === "cancel" || a === "markFailed" ? "danger" : "secondary"} loading={m.isPending && confirm === a} onClick={() => start(a)}>{ACTION_LABEL[a]}</Button>)}
+          {b.allowedActions.map((a) => <Button key={a} variant={a === "cancel" || a === "markFailed" ? "danger" : "secondary"} loading={m.isPending && confirm === a} onClick={() => start(a)}><Deco icon={a === "approve" ? ICONS.CheckCircle2 : a === "transmit" ? ICONS.Send : a === "markPaid" ? ICONS.Banknote : a === "markFailed" ? ICONS.XCircle : a === "retry" ? ICONS.RefreshCw : ICONS.X} size={16} />{ACTION_LABEL[a]}</Button>)}
         </div>
       ) : <p className="text-xs text-ink-mute">Aucune action disponible pour votre profil sur ce lot.</p>}
       <ConfirmDialog open={confirm !== null} title={`${ACTION_LABEL[confirm ?? ""] ?? ""} le lot ${b.id} ?`} confirmLabel="Confirmer" danger={confirm === "cancel"} busy={m.isPending} onCancel={() => setConfirm(null)} onConfirm={() => { if (confirm) m.mutate({ action: confirm }); }}>
@@ -65,7 +66,7 @@ export function Settlements() {
   const status = u.get("status");
   const q = useQuery({ queryKey: ["admin", "settlements", status], queryFn: () => api.admin.settlements(status ? { status: status as SettlementBatchStatus } : {}), refetchInterval: 30_000 });
   return (
-    <Page title="Versements vendeurs" actions={<Link className="text-sm font-semibold text-brand-700 underline" to="/finances">Vue d'ensemble</Link>}>
+    <Page title="Versements vendeurs" actions={<Link className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 underline" to="/finances"><Deco icon={ICONS.LayoutDashboard} size={15} />Vue d'ensemble</Link>}>
       <Alert tone="info">Un lot regroupe des colis livrés d'une même boutique. La validation est assurée par un <strong>second regard</strong> : son auteur ne peut pas l'approuver lui-même, et un lot n'est « versé » qu'avec une référence de paiement du prestataire. {can("finance.manage") ? "" : "Votre profil dispose d'un accès en lecture seule."}</Alert>
       <QueryBoundary q={q} title="Versements vendeurs">{(d) => (
         <>
@@ -73,9 +74,9 @@ export function Settlements() {
             <label className="text-sm">Statut <select aria-label="Filtrer par statut" className="ml-2 rounded-lg border border-slate-300 px-2 py-1 text-sm" value={status} onChange={(e) => u.set({ status: e.target.value })}><option value="">Tous</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
           }>
             <div className="grid gap-3 sm:grid-cols-3">
-              <Card className="p-4"><p className="text-sm text-ink-mute">En attente de versement</p><p className="tabular mt-1 text-2xl font-bold">{formatMoney(d.totalPendingMinor, d.currency)}</p><p className="mt-1 text-xs text-ink-mute">Lots non versés et non annulés.</p></Card>
-              <Card className="p-4"><p className="text-sm text-ink-mute">Seuil de double validation</p><p className="tabular mt-1 text-2xl font-bold">{d.approvalThresholdMinor === null ? "—" : formatMoney(d.approvalThresholdMinor, d.currency)}</p><p className="mt-1 text-xs text-ink-mute">Au-delà, l'approbation d'un tiers est requise.</p></Card>
-              <Card className="p-4"><p className="text-sm text-ink-mute">Répartition</p><p className="mt-1 text-sm">{Object.entries(d.counts).filter(([, n]) => n > 0).map(([k, n]) => <span key={k} className="mr-3 inline-block">{STATUS[k as SettlementBatchStatus].label} : <strong>{n}</strong></span>)}</p></Card>
+              <Card className="p-4"><p className="flex items-center gap-2 text-sm text-ink-mute"><Deco icon={ICONS.Banknote} size={16} className="text-brand-600" />En attente de versement</p><p className="tabular mt-1 text-2xl font-bold">{formatMoney(d.totalPendingMinor, d.currency)}</p><p className="mt-1 text-xs text-ink-mute">Lots non versés et non annulés.</p></Card>
+              <Card className="p-4"><p className="flex items-center gap-2 text-sm text-ink-mute"><Deco icon={ICONS.Scale} size={16} className="text-brand-600" />Seuil de double validation</p><p className="tabular mt-1 text-2xl font-bold">{d.approvalThresholdMinor === null ? "—" : formatMoney(d.approvalThresholdMinor, d.currency)}</p><p className="mt-1 text-xs text-ink-mute">Au-delà, l'approbation d'un tiers est requise.</p></Card>
+              <Card className="p-4"><p className="flex items-center gap-2 text-sm text-ink-mute"><Deco icon={ICONS.LayoutGrid} size={16} className="text-brand-600" />Répartition</p><p className="mt-1 text-sm">{Object.entries(d.counts).filter(([, n]) => n > 0).map(([k, n]) => <span key={k} className="mr-3 inline-block">{STATUS[k as SettlementBatchStatus].label} : <strong>{n}</strong></span>)}</p></Card>
             </div>
           </Section>
           {d.batches.length === 0 ? <EmptyState title="Aucun lot">Les demandes de versement des vendeurs apparaîtront ici.</EmptyState> : <ul className="space-y-3">{d.batches.map((b) => <li key={b.id}><Row b={b} /></li>)}</ul>}

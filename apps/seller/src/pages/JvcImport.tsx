@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, type ImportResult, type TaxonomyNode } from "@nakul/api-client";
 import { Alert, Button, Card, useApi } from "@nakul/ui";
+import { Deco, ICONS } from "../components/icons.js";
 import {
   buildProducts,
   detectColumns,
@@ -170,7 +171,7 @@ export function JvcImport() {
 
       {parsed && taxonomy.isLoading && <Card><p className="text-sm text-ink-soft">Chargement des catégories…</p></Card>}
       {parsed && taxonomy.isError && (
-        <Alert tone="danger">Impossible de charger les catégories. <button className="underline" onClick={() => void taxonomy.refetch()}>Réessayer</button></Alert>
+        <Alert tone="danger">Impossible de charger les catégories. <button className="inline-flex items-center gap-1 underline" onClick={() => void taxonomy.refetch()}><Deco icon={ICONS.RefreshCw} size={14} />Réessayer</button></Alert>
       )}
 
       {parsed && nodes && Object.keys(suggestions).length > 0 && (
@@ -236,7 +237,7 @@ export function JvcImport() {
               </tbody>
             </table>
           </div>
-          <Button loading={run.isPending && run.variables === true} disabled={!canVerify || run.isPending} onClick={() => run.mutate(true)}>5. Vérifier le fichier (rien n'est créé)</Button>
+          <Button loading={run.isPending && run.variables === true} disabled={!canVerify || run.isPending} onClick={() => run.mutate(true)}><Deco icon={ICONS.ScanSearch} size={16} />5. Vérifier le fichier (rien n'est créé)</Button>
         </Card>
       )}
 
@@ -254,9 +255,9 @@ export function JvcImport() {
               <tbody>{report.results.filter((r) => !r.ok).map((r) => <tr key={r.line} className="border-t border-slate-100"><td className="tabular p-2">{r.line + 1}</td><td className="p-2">{r.error}</td></tr>)}</tbody></table></div>
           )}
           <div className="flex flex-wrap gap-2">
-            {!real && report.valid > 0 && <Button loading={run.isPending} onClick={() => run.mutate(false)}>Importer les {report.valid} ligne{report.valid > 1 ? "s" : ""} valide{report.valid > 1 ? "s" : ""}</Button>}
-            {report.invalid > 0 && <Button variant="secondary" onClick={errorReport}>Télécharger le rapport d'erreurs</Button>}
-            {real && <Link to="/produits" className="self-center text-sm font-semibold text-brand-700 underline">Voir mes produits</Link>}
+            {!real && report.valid > 0 && <Button loading={run.isPending} onClick={() => run.mutate(false)}><Deco icon={ICONS.Upload} size={16} />{`Importer les ${report.valid} ligne${report.valid > 1 ? "s" : ""} valide${report.valid > 1 ? "s" : ""}`}</Button>}
+            {report.invalid > 0 && <Button variant="secondary" onClick={errorReport}><Deco icon={ICONS.Download} size={16} />Télécharger le rapport d'erreurs</Button>}
+            {real && <Link to="/produits" className="inline-flex items-center gap-1.5 self-center text-sm font-semibold text-brand-700 underline"><Deco icon={ICONS.ArrowRight} size={14} />Voir mes produits</Link>}
           </div>
         </Card>
       )}

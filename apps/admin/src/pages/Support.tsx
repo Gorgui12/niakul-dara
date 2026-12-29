@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Badge, Card, formatDate, SelectField, useApi } from "@nakul/ui";
 import { Kpi, Page, QueryBoundary, useUrlState } from "../components/ui.js";
+import { Deco, ICONS, iconForText } from "../components/icons.js";
 import { TICKET_PRIORITY, TICKET_TYPE } from "../lib/labels.js";
 
 const GROUPS: Array<[string, string]> = [["", "Tous les motifs"], ["ORDER", "Commandes"], ["PAYMENT", "Paiements"], ["DELIVERY", "Livraison"], ["SELLER", "Vendeurs"], ["ACCOUNT", "Compte"]];
@@ -26,7 +27,7 @@ export function Support() {
     <Page title="Support">
       <Alert tone="info">
         File de travail du support : dossiers ouverts, priorité et échéances réelles. Les décisions financières sont prises et validées séparément de leur exécution.
-        {" "}<Link className="underline" to="/support/articles">Base d'aide (articles publiés)</Link>.
+        {" "}<Link className="inline-flex items-center gap-1 underline" to="/support/articles"><Deco icon={ICONS.BookOpen} size={14} />Base d'aide (articles publiés)</Link>.
       </Alert>
 
       <QueryBoundary q={stats} title="Support">
@@ -60,7 +61,7 @@ export function Support() {
               <li key={t.id}>
                 <button type="button" onClick={() => nav(`/support/${t.id}`)} className="block w-full rounded-xl border border-slate-200 bg-white p-4 text-left hover:border-brand-400">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold">{t.subject}</span>
+                    <span className="flex items-center gap-2 font-semibold"><Deco icon={iconForText(t.subject, ICONS.LifeBuoy)} size={16} className="shrink-0 text-brand-600" />{t.subject}</span>
                     <span className="flex flex-wrap items-center gap-2">
                       {t.sensitive && <Badge tone="danger">Sensible</Badge>}
                       <Badge tone={TICKET_PRIORITY[t.priority].tone}>{TICKET_PRIORITY[t.priority].label}</Badge>

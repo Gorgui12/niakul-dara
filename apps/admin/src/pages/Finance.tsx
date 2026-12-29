@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Badge, Card, formatMoney, useApi } from "@nakul/ui";
 import { Kpi, Page, QueryBoundary, Section } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { dateTime } from "../lib/fmt.js";
 import { STORE_STATUS } from "../lib/labels.js";
 
@@ -9,7 +10,7 @@ export function Finance() {
   const api = useApi();
   const q = useQuery({ queryKey: ["admin", "finance"], queryFn: () => api.admin.finance(), refetchInterval: 60_000 });
   return (
-    <Page title="Finances" actions={<span className="flex gap-3 text-sm font-semibold"><Link className="text-brand-700 underline" to="/finances/versements">Versements vendeurs</Link><Link className="text-brand-700 underline" to="/finances/rapprochement">Rapprochement</Link><Link className="text-brand-700 underline" to="/finances/paiements">Paiements</Link></span>}>
+    <Page title="Finances" actions={<span className="flex flex-wrap gap-3 text-sm font-semibold"><Link className="inline-flex items-center gap-1.5 text-brand-700 underline" to="/finances/versements"><Deco icon={ICONS.Banknote} size={15} />Versements vendeurs</Link><Link className="inline-flex items-center gap-1.5 text-brand-700 underline" to="/finances/rapprochement"><Deco icon={ICONS.GitCompare} size={15} />Rapprochement</Link><Link className="inline-flex items-center gap-1.5 text-brand-700 underline" to="/finances/paiements"><Deco icon={ICONS.CreditCard} size={15} />Paiements</Link></span>}>
       <QueryBoundary q={q} title="Finances">{(f) => {
         const m = (n: number) => formatMoney(n, f.currency);
         const b = f.balances;

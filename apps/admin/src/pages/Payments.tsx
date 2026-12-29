@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Badge, Card, EmptyState, SelectField, TextField, formatMoney, paymentInfo, useApi } from "@nakul/ui";
-import { Page, Pager, QueryBoundary, useUrlState } from "../components/ui.js";
+import { Alert, Badge, Card, SelectField, TextField, formatMoney, paymentInfo, useApi } from "@nakul/ui";
+import { Page, Pager, QueryBoundary, useUrlState, EmptyState } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { dateTime } from "../lib/fmt.js";
 
 const LIMIT = 20;
@@ -28,7 +29,7 @@ export function Payments() {
             <ul className="space-y-3">
               {d.items.map((p) => (
                 <li key={p.id}><Card className="space-y-1 p-4 text-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{p.id} · <Link className="underline" to={`/commandes/${p.orderId}`}>{p.orderId}</Link></p><Badge tone={paymentInfo(p.status).tone}>{paymentInfo(p.status).label}</Badge></div>
+                  <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex flex-wrap items-center gap-1.5 font-semibold"><Deco icon={ICONS.CreditCard} size={15} className="text-brand-600" />{p.id} · <Link className="underline" to={`/commandes/${p.orderId}`}>{p.orderId}</Link></p><Badge tone={paymentInfo(p.status).tone}>{paymentInfo(p.status).label}</Badge></div>
                   <p className="text-ink-soft">Attendu <span className="tabular">{formatMoney(p.amountMinor, p.currency)}</span> · capturé <span className="tabular">{p.capturedMinor === null ? "—" : formatMoney(p.capturedMinor, p.currency)}</span> · remboursé <span className="tabular">{formatMoney(p.refundedMinor, p.currency)}</span></p>
                   <p className="text-xs text-ink-mute">Fournisseur : {p.provider} · référence <code>{p.providerReference}</code>{p.orderCreatedAt ? ` · commande du ${dateTime(p.orderCreatedAt)}` : ""} · expire {dateTime(p.expiresAt)}</p>
                   {p.anomalies.map((a) => <Alert key={a.id} tone="warning">{a.kind} : {a.detail}</Alert>)}

@@ -1,8 +1,9 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Card, EmptyState, SelectField, TextField, formatMoney, useApi } from "@nakul/ui";
+import { Badge, Card, SelectField, TextField, formatMoney, useApi } from "@nakul/ui";
 import type { Moderation } from "@nakul/api-client";
-import { Page, Pager, QueryBoundary, useUrlState } from "../components/ui.js";
+import { Page, Pager, QueryBoundary, useUrlState, EmptyState } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { dateTime } from "../lib/fmt.js";
 import { MODERATION } from "../lib/labels.js";
 
@@ -13,7 +14,7 @@ export function Catalog() {
   const offset = Number(u.get("offset")) || 0;
   const q = useQuery({ queryKey: ["admin", "catalog", u.get("q"), u.get("statut"), u.get("categorie"), u.get("boutique"), u.get("incomplet"), offset], queryFn: () => api.admin.catalog({ q: u.get("q"), moderation: u.get("statut"), category: u.get("categorie"), storeId: u.get("boutique"), incomplete: u.get("incomplet") ? "1" : undefined, limit: LIMIT, offset }) });
   return (
-    <Page title="Catalogue" actions={<Link className="text-sm font-semibold text-brand-700 underline" to="/moderation">File de modération</Link>}>
+    <Page title="Catalogue" actions={<Link className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 underline" to="/moderation"><Deco icon={ICONS.Stamp} size={15} />File de modération</Link>}>
       <Card className="p-4">
         <form className="grid gap-3 md:grid-cols-4" role="search" aria-label="Filtrer le catalogue" onSubmit={(e) => e.preventDefault()}>
           <TextField label="Recherche (titre, boutique)" defaultValue={u.get("q")} onChange={(e) => u.set({ q: e.target.value })} />
@@ -25,7 +26,7 @@ export function Catalog() {
           </SelectField>
           <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" checked={!!u.get("incomplet")} onChange={(e) => u.set({ incomplet: e.target.checked ? "1" : "" })} /> Fiches incomplètes seulement</label>
         </form>
-        {u.get("boutique") && <p className="mt-2 text-xs text-ink-mute">Filtré sur une boutique. <button className="underline" onClick={() => u.set({ boutique: "" })}>Retirer ce filtre</button></p>}
+        {u.get("boutique") && <p className="mt-2 text-xs text-ink-mute">Filtré sur une boutique. <button className="inline-flex items-center gap-1 underline" onClick={() => u.set({ boutique: "" })}><Deco icon={ICONS.X} size={13} />Retirer ce filtre</button></p>}
       </Card>
       <QueryBoundary q={q} title="Catalogue">{(d) => d.items.length === 0 ? <EmptyState title="Aucun produit">Aucun produit ne correspond à ces critères.</EmptyState> : (
         <>

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Badge, Button, Card, TextField, useApi } from "@nakul/ui";
 import type { AdminCategory } from "@nakul/api-client";
 import { Page, QueryBoundary, ReasonDialog, Section, errMsg } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 
 type Pending = { cat: AdminCategory; kind: "toggle" | "edit"; name?: string; order?: number };
 
@@ -34,15 +35,15 @@ export function Categories() {
             <li key={c.id}>
               <div style={{ marginLeft: depth * 16 }}><Card className="space-y-2 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-semibold">{c.name} <span className="text-xs font-normal text-ink-mute">({c.id})</span></p>
+                  <p className="flex items-center gap-2 font-semibold"><Deco icon={depth === 0 ? ICONS.FolderTree : ICONS.Tag} size={16} className="text-brand-600" />{c.name} <span className="text-xs font-normal text-ink-mute">({c.id})</span></p>
                   <div className="flex items-center gap-2"><Badge tone={c.active ? "success" : "neutral"}>{c.active ? "Active" : "Désactivée"}</Badge><span className="text-xs text-ink-mute">{c.productCount} produit{c.productCount > 1 ? "s" : ""} · {c.attributeCount} attribut{c.attributeCount > 1 ? "s" : ""} propre{c.attributeCount > 1 ? "s" : ""}</span></div>
                 </div>
                 {d.canManage && (
                   <div className="flex flex-wrap items-end gap-2">
                     <div className="w-56"><TextField label={`Nom de ${c.name}`} value={e.name} onChange={(ev) => setEdits({ ...edits, [c.id]: { ...e, name: ev.target.value } })} /></div>
                     <div className="w-24"><TextField label={`Ordre de ${c.name}`} inputMode="numeric" value={e.order} onChange={(ev) => setEdits({ ...edits, [c.id]: { ...e, order: ev.target.value } })} /></div>
-                    <Button variant="secondary" disabled={!changed} onClick={() => { m.reset(); setDone(null); setPending({ cat: c, kind: "edit", name: e.name.trim(), order: Number(e.order) }); }}>Enregistrer</Button>
-                    <Button variant={c.active ? "danger" : "primary"} onClick={() => { m.reset(); setDone(null); setPending({ cat: c, kind: "toggle" }); }}>{c.active ? "Désactiver" : "Réactiver"}</Button>
+                    <Button variant="secondary" disabled={!changed} onClick={() => { m.reset(); setDone(null); setPending({ cat: c, kind: "edit", name: e.name.trim(), order: Number(e.order) }); }}><Deco icon={ICONS.Save} size={16} />Enregistrer</Button>
+                    <Button variant={c.active ? "danger" : "primary"} onClick={() => { m.reset(); setDone(null); setPending({ cat: c, kind: "toggle" }); }}><Deco icon={c.active ? ICONS.Ban : ICONS.CheckCircle2} size={16} />{c.active ? "Désactiver" : "Réactiver"}</Button>
                   </div>
                 )}
               </Card></div>
@@ -63,7 +64,7 @@ export function Categories() {
                   <div className="w-64"><TextField label="Nom de la nouvelle catégorie" value={nw.name} onChange={(ev) => setNw({ ...nw, name: ev.target.value })} /></div>
                   <div className="w-64"><label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="parent-new">Catégorie parente</label>
                     <select id="parent-new" className="w-full rounded-lg border border-slate-300 p-2 text-sm" value={nw.parentId} onChange={(ev) => setNw({ ...nw, parentId: ev.target.value })}><option value="">Aucune (catégorie principale)</option>{d.items.filter((c) => c.parentId === null || d.items.find((p) => p.id === c.parentId)?.parentId === null).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-                  <Button type="submit" loading={create.isPending} disabled={nw.name.trim().length < 2}>Créer</Button>
+                  <Button type="submit" loading={create.isPending} disabled={nw.name.trim().length < 2}><Deco icon={ICONS.Plus} size={16} />Créer</Button>
                 </form>
                 {create.error && <Alert tone="danger">{errMsg(create.error)}</Alert>}
               </Section>

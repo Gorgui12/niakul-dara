@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Badge, Button, Card, formatMoney, useApi } from "@nakul/ui";
 import { BarChart, ShareBars } from "../components/charts.js";
 import { Kpi, Page, QueryBoundary, Section } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { PERIODS, dateTime, isoDayLabel, periodRange } from "../lib/fmt.js";
 import { paymentInfo, STATE_LABEL } from "@nakul/ui";
 import type { ParcelState } from "@nakul/api-client";
@@ -17,7 +18,7 @@ export function Dashboard() {
   return (
     <Page title="Tableau de bord" actions={
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Période">
-        {PERIODS.map((p) => <Button key={p.id} variant={days === p.days ? "primary" : "secondary"} aria-pressed={days === p.days} onClick={() => setDays(p.days)}>{p.label}</Button>)}
+        {PERIODS.map((p) => <Button key={p.id} variant={days === p.days ? "primary" : "secondary"} aria-pressed={days === p.days} onClick={() => setDays(p.days)}><Deco icon={ICONS.CalendarDays} size={15} />{p.label}</Button>)}
       </div>
     }>
       <QueryBoundary q={q} title="Tableau de bord">{(s) => {
@@ -32,10 +33,10 @@ export function Dashboard() {
                 <ul className="grid gap-3 md:grid-cols-2">
                   {prios.map((p) => (
                     <li key={p.id}><Card className="h-full space-y-1 p-4">
-                      <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">{p.title}</h3><div className="flex items-center gap-2"><Badge tone={PRIO[p.priority].tone}>{PRIO[p.priority].label}</Badge><span className="tabular text-lg font-bold" aria-label={`${p.count} éléments`}>{p.count}</span></div></div>
+                      <div className="flex items-center justify-between gap-2"><h3 className="flex items-center gap-2 font-semibold"><Deco icon={p.priority === 1 ? ICONS.AlertTriangle : p.priority === 2 ? ICONS.Clock : ICONS.Eye} size={17} className={p.priority === 1 ? "text-red-600" : "text-amber-700"} />{p.title}</h3><div className="flex items-center gap-2"><Badge tone={PRIO[p.priority].tone}>{PRIO[p.priority].label}</Badge><span className="tabular text-lg font-bold" aria-label={`${p.count} éléments`}>{p.count}</span></div></div>
                       <p className="text-sm text-ink-soft">{p.explanation}</p>
                       <p className="text-xs text-ink-mute">Action : {p.action}</p>
-                      <Link to={p.href} className="inline-block text-sm font-semibold text-brand-700 underline">Ouvrir</Link>
+                      <Link to={p.href} className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 underline">Ouvrir<Deco icon={ICONS.ArrowRight} size={14} /></Link>
                     </Card></li>
                   ))}
                 </ul>
@@ -50,9 +51,9 @@ export function Dashboard() {
               </div>
               <div className="grid gap-4 lg:grid-cols-2">
                 <Card className="p-4"><BarChart title="Commandes reçues par jour" points={s.series.map((d) => ({ label: isoDayLabel(d.day), value: d.orders }))} unit="commandes" /></Card>
-                <Card className="p-4"><h3 className="mb-2 font-semibold">Statut des colis</h3><ShareBars title="Colis par statut" rows={Object.entries(s.statusBreakdown).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: STATE_LABEL[k as ParcelState] ?? k, value: v }))} /></Card>
-                <Card className="p-4"><h3 className="mb-2 font-semibold">Répartition des paiements</h3><ShareBars title="Paiements par statut" rows={Object.entries(s.paymentBreakdown).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: paymentInfo(k).label, value: v }))} /></Card>
-                <Card className="p-4"><h3 className="mb-2 font-semibold">Réclamations par boutique</h3><ShareBars title="Réclamations par boutique" rows={s.claimsByStore.map((c) => ({ label: c.store, value: c.count }))} /></Card>
+                <Card className="p-4"><h3 className="mb-2 flex items-center gap-2 font-semibold"><Deco icon={ICONS.Truck} size={17} className="text-brand-600" />Statut des colis</h3><ShareBars title="Colis par statut" rows={Object.entries(s.statusBreakdown).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: STATE_LABEL[k as ParcelState] ?? k, value: v }))} /></Card>
+                <Card className="p-4"><h3 className="mb-2 flex items-center gap-2 font-semibold"><Deco icon={ICONS.CreditCard} size={17} className="text-brand-600" />Répartition des paiements</h3><ShareBars title="Paiements par statut" rows={Object.entries(s.paymentBreakdown).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: paymentInfo(k).label, value: v }))} /></Card>
+                <Card className="p-4"><h3 className="mb-2 flex items-center gap-2 font-semibold"><Deco icon={ICONS.Flag} size={17} className="text-brand-600" />Réclamations par boutique</h3><ShareBars title="Réclamations par boutique" rows={s.claimsByStore.map((c) => ({ label: c.store, value: c.count }))} /></Card>
               </div>
             </Section>
             {s.finance && (

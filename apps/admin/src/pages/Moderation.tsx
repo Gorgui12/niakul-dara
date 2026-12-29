@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Badge, Button, Card, EmptyState, formatMoney, useApi } from "@nakul/ui";
+import { Alert, Badge, Button, Card, formatMoney, useApi } from "@nakul/ui";
 import type { AdminCatalogRow } from "@nakul/api-client";
-import { Page, QueryBoundary, ReasonDialog, errMsg } from "../components/ui.js";
+import { Page, QueryBoundary, ReasonDialog, errMsg, EmptyState } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { MODERATION } from "../lib/labels.js";
 import { useCan } from "../lib/perm.js";
 
@@ -23,8 +24,8 @@ function Row({ p, canModerate }: { p: AdminCatalogRow; canModerate: boolean }) {
       {m.error && !rejecting && <Alert tone="danger">{errMsg(m.error)}</Alert>}
       {canModerate && (
         <div className="flex gap-2">
-          <Button loading={m.isPending && !rejecting} onClick={() => m.mutate({ d: "APPROVED" })}>Approuver</Button>
-          <Button variant="danger" onClick={() => { m.reset(); setRejecting(true); }}>Rejeter</Button>
+          <Button loading={m.isPending && !rejecting} onClick={() => m.mutate({ d: "APPROVED" })}><Deco icon={ICONS.CheckCircle2} size={16} />Approuver</Button>
+          <Button variant="danger" onClick={() => { m.reset(); setRejecting(true); }}><Deco icon={ICONS.XCircle} size={16} />Rejeter</Button>
         </div>
       )}
       <ReasonDialog open={rejecting} title={`Rejeter « ${p.title} »`} intro="Le motif est transmis au vendeur. Son contenu n'est pas modifié." label="Motif du rejet" confirmLabel="Confirmer le rejet" danger busy={m.isPending} error={m.error ? errMsg(m.error) : null} onCancel={() => { setRejecting(false); m.reset(); }} onConfirm={(note) => m.mutate({ d: "REJECTED", note })} />
@@ -37,7 +38,7 @@ export function Moderation() {
   const can = useCan();
   const q = useQuery({ queryKey: ["admin", "catalog", "queue"], queryFn: () => api.admin.catalog({ moderation: "PENDING", sort: "title", limit: 100 }), refetchInterval: 30_000 });
   return (
-    <Page title="Modération" actions={<Link className="text-sm font-semibold text-brand-700 underline" to="/catalogue">Tout le catalogue</Link>}>
+    <Page title="Modération" actions={<Link className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 underline" to="/catalogue"><Deco icon={ICONS.LayoutGrid} size={15} />Tout le catalogue</Link>}>
       <QueryBoundary q={q} title="Modération">{(d) => d.items.length === 0 ? <EmptyState title="Rien à modérer" /> : <ul className="space-y-3">{d.items.map((p) => <li key={p.id}><Row p={p} canModerate={can("catalog.moderate")} /></li>)}</ul>}</QueryBoundary>
     </Page>
   );

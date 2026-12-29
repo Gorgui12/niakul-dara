@@ -1,8 +1,9 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Button, Card, EmptyState, SelectField, STATE_LABEL, TextField, formatMoney, paymentInfo, stateTone, useApi } from "@nakul/ui";
+import { Badge, Button, Card, SelectField, STATE_LABEL, TextField, formatMoney, paymentInfo, stateTone, useApi } from "@nakul/ui";
 import type { ParcelState } from "@nakul/api-client";
-import { Page, Pager, QueryBoundary, useUrlState } from "../components/ui.js";
+import { Page, Pager, QueryBoundary, useUrlState, EmptyState } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { dateTime } from "../lib/fmt.js";
 
 const LIMIT = 20;
@@ -19,7 +20,7 @@ export function Orders() {
     refetchInterval: 30_000,
   });
   return (
-    <Page title="Commandes" actions={<Button variant="secondary" onClick={() => void q.refetch()} loading={q.isFetching}>Actualiser</Button>}>
+    <Page title="Commandes" actions={<Button variant="secondary" onClick={() => void q.refetch()} loading={q.isFetching}><Deco icon={ICONS.RefreshCw} size={16} />Actualiser</Button>}>
       <Card className="p-4">
         <form className="grid gap-3 md:grid-cols-4" role="search" aria-label="Filtrer les commandes" onSubmit={(e) => e.preventDefault()}>
           <TextField label="Recherche (référence, colis, boutique)" defaultValue={u.get("q")} onChange={(e) => u.set({ q: e.target.value })} />
@@ -35,7 +36,7 @@ export function Orders() {
             {d.items.map((o) => (
               <li key={o.id}><Card className="space-y-2 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-semibold"><Link className="underline" to={`/commandes/${o.id}`}>{o.id}</Link> <span className="text-sm font-normal text-ink-mute">· {dateTime(o.createdAt)} · {o.buyer ?? "client masqué"}</span></p>
+                  <p className="flex flex-wrap items-center gap-1.5 font-semibold"><Deco icon={ICONS.ShoppingBag} size={15} className="text-brand-600" /><Link className="underline" to={`/commandes/${o.id}`}>{o.id}</Link> <span className="text-sm font-normal text-ink-mute">· {dateTime(o.createdAt)} · {o.buyer ?? "client masqué"}</span></p>
                   <span className="tabular font-semibold">{formatMoney(o.totalMinor, o.currency)}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-sm">

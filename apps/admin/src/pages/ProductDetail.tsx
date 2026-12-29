@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Badge, Button, Card, formatMoney, useApi } from "@nakul/ui";
 import { Page, QueryBoundary, ReasonDialog, Section, errMsg } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { dateTime } from "../lib/fmt.js";
 import { MODERATION } from "../lib/labels.js";
 
@@ -43,8 +44,8 @@ export function ProductDetail() {
               {m.error && !rejecting && <Alert tone="danger">{errMsg(m.error)}</Alert>}
               {d.canModerate ? (
                 <div className="flex gap-2">
-                  {p.moderation !== "APPROVED" && <Button loading={m.isPending && !rejecting} onClick={() => { setDone(null); m.mutate({ d: "APPROVED", at: p.updatedAt }); }}>Approuver</Button>}
-                  {p.moderation !== "REJECTED" && <Button variant="danger" onClick={() => { setDone(null); m.reset(); setRejecting(true); }}>Rejeter (demander une correction)</Button>}
+                  {p.moderation !== "APPROVED" && <Button loading={m.isPending && !rejecting} onClick={() => { setDone(null); m.mutate({ d: "APPROVED", at: p.updatedAt }); }}><Deco icon={ICONS.CheckCircle2} size={16} />Approuver</Button>}
+                  {p.moderation !== "REJECTED" && <Button variant="danger" onClick={() => { setDone(null); m.reset(); setRejecting(true); }}><Deco icon={ICONS.XCircle} size={16} />Rejeter (demander une correction)</Button>}
                 </div>
               ) : <p className="text-xs text-ink-mute">Consultation seule : votre rôle ne permet pas de modérer.</p>}
             </Card>

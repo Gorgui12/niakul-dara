@@ -7,6 +7,7 @@ import { ApiError } from "@nakul/api-client";
 import type { SellerProfile } from "@nakul/api-client";
 import { Alert, Badge, Button, Card, TextArea, TextField, useApi } from "@nakul/ui";
 import { Confirmed, Page, QueryBoundary } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 
 const schema = z.object({
   city: z.string().trim().min(1, "Ville requise").max(80),
@@ -45,12 +46,12 @@ function ProfileForm({ data }: { data: SellerProfile }) {
           <TextField label="Adresse de retrait des colis" hint="Quartier, repère, ville : où le transporteur vient collecter." error={errors.address?.message} {...register("address")} />
           <TextField label="Instructions de remise (facultatif)" hint="Horaires, personne à contacter, étage…" error={errors.pickupNote?.message} {...register("pickupNote")} />
         </Card>
-        <Button type="submit" loading={m.isPending}>Enregistrer le profil</Button>
+        <Button type="submit" loading={m.isPending}><Deco icon={ICONS.Save} size={16} />Enregistrer le profil</Button>
         <p className="text-xs text-ink-mute">Pièces justificatives (registre de commerce, identité) et coordonnées de versement : pas encore gérées par l'application — voir « À venir ». Ne nous les envoyez pas par ce formulaire.</p>
       </form>
       <aside className="space-y-4">
         <Card className="space-y-3">
-          <div className="flex items-center justify-between"><h2 className="text-lg font-semibold">Votre parcours</h2><Badge tone={s.status === "APPROVED" ? "success" : s.status === "PENDING" ? "warning" : "danger"}>{s.status === "APPROVED" ? "Active" : s.status === "PENDING" ? "En attente" : "Suspendue"}</Badge></div>
+          <div className="flex items-center justify-between"><div className="flex items-center gap-2"><Deco icon={ICONS.ListChecks} size={19} className="text-brand-600" /><h2 className="text-lg font-semibold">Votre parcours</h2></div><Badge tone={s.status === "APPROVED" ? "success" : s.status === "PENDING" ? "warning" : "danger"}>{s.status === "APPROVED" ? "Active" : s.status === "PENDING" ? "En attente" : "Suspendue"}</Badge></div>
           <div className="h-2 rounded-full bg-mist-deep" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Progression"><div className="h-2 rounded-full bg-brand-600" style={{ width: `${pct}%` }} /></div>
           <p className="text-sm text-ink-soft">{data.onboarding.done} étape{data.onboarding.done > 1 ? "s" : ""} sur {data.onboarding.total}</p>
           <ul className="space-y-2">

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Badge, Card, EmptyState, TextField, useApi } from "@nakul/ui";
-import { Page, Pager, QueryBoundary, useUrlState } from "../components/ui.js";
+import { Alert, Badge, Card, TextField, useApi } from "@nakul/ui";
+import { Page, Pager, QueryBoundary, useUrlState, EmptyState } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { dateTime } from "../lib/fmt.js";
 import { auditLabel } from "../lib/labels.js";
 
@@ -41,7 +42,7 @@ export function Audit() {
               <ol className="space-y-2">
                 {d.items.map((e) => (
                   <li key={e.seq}><Card className="p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold">{auditLabel(e.action)} <span className="font-normal text-ink-mute">· {e.subject}</span></p><span className="flex items-center gap-2 text-xs text-ink-mute"><Badge>#{e.seq}</Badge>{dateTime(e.at)}</span></div>
+                    <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-2 text-sm font-semibold"><Deco icon={ICONS.ScrollText} size={15} className="text-brand-600" />{auditLabel(e.action)} <span className="font-normal text-ink-mute">· {e.subject}</span></p><span className="flex items-center gap-2 text-xs text-ink-mute"><Badge>#{e.seq}</Badge>{dateTime(e.at)}</span></div>
                     <p className="text-xs text-ink-mute">Par {e.actorName ?? e.actor}</p>
                     <Detail d={e.detail} />
                   </Card></li>

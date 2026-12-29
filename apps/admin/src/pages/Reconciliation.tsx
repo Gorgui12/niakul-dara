@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Badge, Button, Card, EmptyState, formatMoney, useApi, type Tone } from "@nakul/ui";
+import { Alert, Badge, Button, Card, formatMoney, useApi, type Tone } from "@nakul/ui";
 import type { AdminReconciliationRun, ReconciliationItem, ReconciliationItemStatus, ReconciliationUploadBody, ReconKind } from "@nakul/api-client";
-import { Page, Pager, QueryBoundary, Section, errMsg, useUrlState } from "../components/ui.js";
+import { Page, Pager, QueryBoundary, Section, errMsg, useUrlState, EmptyState } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { dateTime } from "../lib/fmt.js";
 import { useCan } from "../lib/perm.js";
 
@@ -52,9 +53,9 @@ function ItemRow({ runId, item, canResolve }: { runId: string; item: Reconciliat
         <div className="space-y-2">
           <label className="block text-xs font-medium">Décision<select className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm" value={action} onChange={(e) => setAction(e.target.value)}>{RESOLUTIONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select></label>
           <label className="block text-xs font-medium">Motif (obligatoire)<textarea className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-          <div className="flex gap-2"><Button loading={m.isPending} disabled={note.trim().length < 3} onClick={() => m.mutate()}>Enregistrer la résolution</Button><Button variant="ghost" onClick={() => { setOpen(false); m.reset(); }}>Annuler</Button></div>
+          <div className="flex gap-2"><Button loading={m.isPending} disabled={note.trim().length < 3} onClick={() => m.mutate()}><Deco icon={ICONS.Save} size={16} />Enregistrer la résolution</Button><Button variant="ghost" onClick={() => { setOpen(false); m.reset(); }}><Deco icon={ICONS.X} size={16} />Annuler</Button></div>
         </div>
-      ) : <Button variant="secondary" onClick={() => { m.reset(); setOpen(true); }}>Résoudre l'écart</Button>)}
+      ) : <Button variant="secondary" onClick={() => { m.reset(); setOpen(true); }}><Deco icon={ICONS.Scale} size={16} />Résoudre l'écart</Button>)}
     </Card>
   );
 }
@@ -112,7 +113,7 @@ function Upload() {
         <label className="block text-sm font-medium">Lignes du relevé<textarea className="mt-1 w-full rounded-lg border border-slate-300 p-2 font-mono text-xs" rows={6} placeholder='{"providerReference":"PD-1","kind":"CAPTURE","amountMinor":15000,"currency":"XOF","occurredAt":"2026-10-01T10:00:00Z"}' value={text} onChange={(e) => setText(e.target.value)} /></label>
         {err && <Alert tone="danger">{err}</Alert>}
         {m.error && <Alert tone="danger">{errMsg(m.error)}</Alert>}
-        <Button loading={m.isPending} disabled={text.trim() === ""} onClick={submit}>Analyser le relevé</Button>
+        <Button loading={m.isPending} disabled={text.trim() === ""} onClick={submit}><Deco icon={ICONS.ScanSearch} size={16} />Analyser le relevé</Button>
       </Card>
     </Section>
   );
@@ -126,7 +127,7 @@ export function Reconciliation() {
   const q = useQuery({ queryKey: ["admin", "reconciliation", offset], queryFn: () => api.admin.reconciliation.list({ limit: LIMIT, offset }), refetchInterval: 30_000 });
   const canResolve = can("finance.manage");
   return (
-    <Page title="Rapprochement prestataire" actions={<Link className="text-sm font-semibold text-brand-700 underline" to="/finances">Vue d'ensemble</Link>}>
+    <Page title="Rapprochement prestataire" actions={<Link className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 underline" to="/finances"><Deco icon={ICONS.LayoutDashboard} size={15} />Vue d'ensemble</Link>}>
       <Alert tone="info">Le rapprochement confronte le relevé du prestataire au registre comptable. Un écart <strong>non résolu</strong> gèle le reversement des commandes concernées. {canResolve ? "" : "Votre profil dispose d'un accès en lecture seule."}</Alert>
       {canResolve && <Upload />}
       <Section title="Historique des rapprochements">

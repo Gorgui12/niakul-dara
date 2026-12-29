@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Badge, Card, EmptyState, STATE_LABEL, formatMoney, stateTone, useApi } from "@nakul/ui";
-import { Page, Pager, QueryBoundary, useUrlState } from "../components/ui.js";
+import { Alert, Badge, Card, STATE_LABEL, formatMoney, stateTone, useApi } from "@nakul/ui";
+import { Page, Pager, QueryBoundary, useUrlState, EmptyState } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { dateTime } from "../lib/fmt.js";
 import { useCan } from "../lib/perm.js";
 
@@ -20,7 +21,7 @@ export function Claims() {
           <ul className="space-y-3">
             {d.items.map((c) => (
               <li key={c.id}><Card className="space-y-1 p-4 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{c.id} · {c.orderId ? <Link className="underline" to={`/commandes/${c.orderId}`}>{c.orderId}</Link> : "commande inconnue"}</p>{c.parcelState && <Badge tone={stateTone(c.parcelState)}>{STATE_LABEL[c.parcelState]}</Badge>}</div>
+                <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex flex-wrap items-center gap-1.5 font-semibold"><Deco icon={ICONS.Flag} size={15} className="text-brand-600" />{c.id} · {c.orderId ? <Link className="underline" to={`/commandes/${c.orderId}`}>{c.orderId}</Link> : "commande inconnue"}</p>{c.parcelState && <Badge tone={stateTone(c.parcelState)}>{STATE_LABEL[c.parcelState]}</Badge>}</div>
                 <p>{c.reason}</p>
                 <p className="text-xs text-ink-mute">Ouverte le {dateTime(c.createdAt)} · {c.store ? c.store.name : "boutique inconnue"} · colis {c.parcelId}{c.amountMinor !== null ? ` · enjeu ${formatMoney(c.amountMinor, c.currency)}` : ""}{c.buyer ? ` · client ${c.buyer}` : ""}</p>
               </Card></li>

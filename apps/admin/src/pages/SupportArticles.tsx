@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { HelpGroup } from "@nakul/api-client";
 import { Alert, Badge, Button, Card, formatDate, SelectField, TextArea, TextField, useApi } from "@nakul/ui";
 import { Confirmed, Page, QueryBoundary, errMsg } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 
 const GROUPS: Array<[HelpGroup, string]> = [["ORDER", "Commandes"], ["PAYMENT", "Paiements"], ["DELIVERY", "Livraison"], ["SELLER", "Vendeurs"], ["ACCOUNT", "Compte"], ["PLATFORM", "Plateforme"]];
 
@@ -36,12 +37,12 @@ export function SupportArticles() {
           <option value="">Tous</option>
           {GROUPS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </SelectField>
-        {!creating && <Button onClick={() => setCreating(true)}>Nouvel article</Button>}
+        {!creating && <Button onClick={() => setCreating(true)}><Deco icon={ICONS.Plus} size={16} />Nouvel article</Button>}
       </div>
 
       {creating && (
         <Card className="space-y-3">
-          <h3 className="font-semibold">Créer un article</h3>
+          <h3 className="flex items-center gap-2 font-semibold"><Deco icon={ICONS.FileText} size={17} className="text-brand-600" />Créer un article</h3>
           <TextField label="Identifiant (slug)" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} hint="Segment d'URL, ex. « suivre-mon-remboursement »." required />
           <TextField label="Titre" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
           <SelectField label="Motif" value={form.group} onChange={(e) => setForm({ ...form, group: e.target.value as HelpGroup })}>
@@ -51,8 +52,8 @@ export function SupportArticles() {
           <TextArea label="Corps de l'article" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} rows={8} required hint="Texte simple : paragraphes séparés par une ligne vide, titres « ## », gras « **…** »." />
           {create.error && <Alert tone="danger">{errMsg(create.error)}</Alert>}
           <div className="flex gap-2">
-            <Button loading={create.isPending} disabled={!valid} onClick={() => create.mutate()}>Créer (brouillon)</Button>
-            <Button variant="ghost" onClick={() => { setCreating(false); setForm(empty); }}>Annuler</Button>
+            <Button loading={create.isPending} disabled={!valid} onClick={() => create.mutate()}><Deco icon={ICONS.Save} size={16} />Créer (brouillon)</Button>
+            <Button variant="ghost" onClick={() => { setCreating(false); setForm(empty); }}><Deco icon={ICONS.X} size={16} />Annuler</Button>
           </div>
         </Card>
       )}
@@ -72,7 +73,7 @@ export function SupportArticles() {
                     <p className="mt-1 text-xs text-ink-mute">/{a.slug} · {GROUPS.find(([v]) => v === a.group)?.[1] ?? a.group} · modifié le {formatDate(a.updatedAt)}</p>
                     <p className="mt-1 text-sm text-ink-soft">{a.summary}</p>
                   </div>
-                  <Button variant={a.published ? "ghost" : "secondary"} loading={publish.isPending} onClick={() => publish.mutate({ id: a.id, published: !a.published })}>{a.published ? "Dépublier" : "Publier"}</Button>
+                  <Button variant={a.published ? "ghost" : "secondary"} loading={publish.isPending} onClick={() => publish.mutate({ id: a.id, published: !a.published })}><Deco icon={a.published ? ICONS.EyeOff : ICONS.Eye} size={16} />{a.published ? "Dépublier" : "Publier"}</Button>
                 </Card>
               </li>
             ))}

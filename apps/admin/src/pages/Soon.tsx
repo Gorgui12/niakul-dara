@@ -1,5 +1,8 @@
 import { Card } from "@nakul/ui";
 import { Page } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
+
+const ITEM_ICONS = [ICONS.GitCompare, ICONS.Banknote, ICONS.RotateCcw, ICONS.Scale, ICONS.LifeBuoy, ICONS.Flag, ICONS.FileCheck2, ICONS.Truck, ICONS.UserPlus, ICONS.Send, ICONS.Sparkles];
 
 /** Fonctions demandées mais NON disponibles : on dit ce qui manque, on ne simule rien. Détail : docs/ADMIN-CENTER.md. */
 const ITEMS: Array<{ name: string; why: string; need: string }> = [
@@ -21,7 +24,7 @@ export function Soon() {
     <Page title="Fonctions à venir">
       <p className="text-sm text-ink-soft">Ces fonctions ne sont <strong>pas disponibles aujourd'hui</strong>. Plutôt que de les simuler, voici précisément ce qui manque.</p>
       <ul className="grid gap-3 md:grid-cols-2">
-        {ITEMS.map((i) => <li key={i.name}><Card className="h-full space-y-1 p-4"><h2 className="font-semibold">{i.name}</h2><p className="text-sm text-ink-soft">{i.why}</p><p className="text-xs text-ink-mute"><strong>Nécessaire :</strong> {i.need}</p></Card></li>)}
+        {ITEMS.map((i, idx) => <li key={i.name}><Card className="h-full space-y-2 p-4"><div className="flex items-center gap-2.5"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700"><Deco icon={ITEM_ICONS[idx] ?? ICONS.Sparkles} size={18} /></span><h2 className="font-semibold">{i.name}</h2></div><p className="text-sm text-ink-soft">{i.why}</p><p className="text-xs text-ink-mute"><strong>Nécessaire :</strong> {i.need}</p></Card></li>)}
       </ul>
     </Page>
   );

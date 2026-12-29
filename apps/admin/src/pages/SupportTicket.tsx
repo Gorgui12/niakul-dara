@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type DecisionType, type TicketAction } from "@nakul/api-client";
 import { Alert, Badge, Button, Card, formatDate, formatMoney, SelectField, TextArea, TextField, useApi, useMe } from "@nakul/ui";
 import { Confirmed, Page, QueryBoundary, Section, errMsg } from "../components/ui.js";
+import { Deco, ICONS, iconForText } from "../components/icons.js";
 import { DECISION_EXECUTION, DECISION_TYPE, TICKET_PRIORITY, TICKET_TYPE } from "../lib/labels.js";
 
 const DECISIONS: DecisionType[] = ["NONE", "GESTURE", "REPLACEMENT", "REPAIR", "RETURN", "REFUND_PARTIAL", "REFUND_FULL", "REJECT"];
@@ -70,18 +71,18 @@ export function SupportTicket() {
 
               {canHandle && (
                 <div className="flex flex-wrap gap-2">
-                  {!t.assignee && <Button loading={assign.isPending} onClick={() => assign.mutate()}>Me l'attribuer</Button>}
-                  {!escalateOpen && !pending && <Button variant="secondary" onClick={() => setEscalateOpen(true)}>Escalader au niveau supérieur</Button>}
-                  {!decisionOpen && !pending && <Button variant="secondary" onClick={() => setDecisionOpen(true)}>Enregistrer une décision</Button>}
+                  {!t.assignee && <Button loading={assign.isPending} onClick={() => assign.mutate()}><Deco icon={ICONS.Hand} size={16} />Me l'attribuer</Button>}
+                  {!escalateOpen && !pending && <Button variant="secondary" onClick={() => setEscalateOpen(true)}><Deco icon={ICONS.LifeBuoy} size={16} />Escalader au niveau supérieur</Button>}
+                  {!decisionOpen && !pending && <Button variant="secondary" onClick={() => setDecisionOpen(true)}><Deco icon={ICONS.Scale} size={16} />Enregistrer une décision</Button>}
                 </div>
               )}
 
               {escalateOpen && (
                 <Card className="space-y-3">
-                  <h3 className="font-semibold">Escalader le dossier</h3>
+                  <h3 className="flex items-center gap-2 font-semibold"><Deco icon={ICONS.LifeBuoy} size={17} className="text-brand-600" />Escalader le dossier</h3>
                   <TextArea label="Raison de l'escalade" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} required hint="Cette raison est journalisée et transmise au niveau supérieur." />
                   {escalate.error && <Alert tone="danger">{errMsg(escalate.error)}</Alert>}
-                  <div className="flex gap-2"><Button loading={escalate.isPending} disabled={reason.trim().length < 3} onClick={() => escalate.mutate()}>Confirmer l'escalade</Button><Button variant="ghost" onClick={() => { setEscalateOpen(false); setReason(""); }}>Annuler</Button></div>
+                  <div className="flex gap-2"><Button loading={escalate.isPending} disabled={reason.trim().length < 3} onClick={() => escalate.mutate()}><Deco icon={ICONS.Send} size={16} />Confirmer l'escalade</Button><Button variant="ghost" onClick={() => { setEscalateOpen(false); setReason(""); }}><Deco icon={ICONS.X} size={16} />Annuler</Button></div>
                 </Card>
               )}
 
@@ -92,15 +93,15 @@ export function SupportTicket() {
                   {pending.needsReason && <TextArea label="Motif interne (obligatoire)" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} required />}
                   {runAction.error && <Alert tone="danger">{errMsg(runAction.error)}</Alert>}
                   <div className="flex gap-2">
-                    <Button loading={runAction.isPending} disabled={(pending.needsMessage && !message.trim()) || (pending.needsReason && reason.trim().length < 3)} onClick={() => runAction.mutate()}>Confirmer</Button>
-                    <Button variant="ghost" onClick={() => { setPending(null); setMessage(""); setReason(""); }}>Annuler</Button>
+                    <Button loading={runAction.isPending} disabled={(pending.needsMessage && !message.trim()) || (pending.needsReason && reason.trim().length < 3)} onClick={() => runAction.mutate()}><Deco icon={ICONS.Check} size={16} />Confirmer</Button>
+                    <Button variant="ghost" onClick={() => { setPending(null); setMessage(""); setReason(""); }}><Deco icon={ICONS.X} size={16} />Annuler</Button>
                   </div>
                 </Card>
               )}
 
               {decisionOpen && (
                 <Card className="space-y-3">
-                  <h3 className="font-semibold">Nouvelle décision</h3>
+                  <h3 className="flex items-center gap-2 font-semibold"><Deco icon={ICONS.Scale} size={17} className="text-brand-600" />Nouvelle décision</h3>
                   <SelectField label="Type de décision" value={dType} onChange={(e) => setDType(e.target.value as DecisionType)}>
                     {DECISIONS.map((x) => <option key={x} value={x}>{DECISION_TYPE[x]}</option>)}
                   </SelectField>
@@ -113,8 +114,8 @@ export function SupportTicket() {
                   <TextArea label="Motif de la décision (obligatoire)" value={rationale} onChange={(e) => setRationale(e.target.value)} maxLength={1000} rows={4} required hint="Au moins 5 caractères. Conservé dans le dossier et le journal d'audit." />
                   {recordDecision.error && <Alert tone="danger">{errMsg(recordDecision.error)}</Alert>}
                   <div className="flex gap-2">
-                    <Button loading={recordDecision.isPending} disabled={rationale.trim().length < 5 || (isRefund(dType) && (!canFinance || Number(refund) <= 0))} onClick={() => recordDecision.mutate()}>Enregistrer la décision</Button>
-                    <Button variant="ghost" onClick={() => setDecisionOpen(false)}>Annuler</Button>
+                    <Button loading={recordDecision.isPending} disabled={rationale.trim().length < 5 || (isRefund(dType) && (!canFinance || Number(refund) <= 0))} onClick={() => recordDecision.mutate()}><Deco icon={ICONS.Save} size={16} />Enregistrer la décision</Button>
+                    <Button variant="ghost" onClick={() => setDecisionOpen(false)}><Deco icon={ICONS.X} size={16} />Annuler</Button>
                   </div>
                 </Card>
               )}
@@ -146,12 +147,12 @@ export function SupportTicket() {
                           <p className="text-xs text-ink-mute">Par {dec.author.name} le {formatDate(dec.at)}{dec.requiresApproval ? dec.approval ? ` · validée par ${dec.approval.by.name}` : " · seconde validation requise" : ""}</p>
                           {dec.execution.reference && <p className="text-xs text-ink-mute">Référence d'exécution : <code>{dec.execution.reference}</code></p>}
                           {canHandle && dec.requiresApproval && !dec.approval && (
-                            <Button loading={approve.isPending} onClick={() => approve.mutate(dec.id)}>Valider (double contrôle)</Button>
+                            <Button loading={approve.isPending} onClick={() => approve.mutate(dec.id)}><Deco icon={ICONS.CheckCircle2} size={16} />Valider (double contrôle)</Button>
                           )}
                           {canHandle && dec.execution.status === "PENDING" && (!dec.requiresApproval || dec.approval) && (
                             <div className="flex flex-wrap items-end gap-2">
                               <TextField label="Référence de l'opération" value={execRef[dec.id] ?? ""} onChange={(e) => setExecRef({ ...execRef, [dec.id]: e.target.value })} />
-                              <Button loading={execute.isPending} disabled={(execRef[dec.id] ?? "").trim().length < 2} onClick={() => execute.mutate(dec.id)}>Enregistrer l'exécution</Button>
+                              <Button loading={execute.isPending} disabled={(execRef[dec.id] ?? "").trim().length < 2} onClick={() => execute.mutate(dec.id)}><Deco icon={ICONS.Save} size={16} />Enregistrer l'exécution</Button>
                             </div>
                           )}
                         </Card>
@@ -178,7 +179,7 @@ export function SupportTicket() {
                 </ol>
                 {t.attachments.length > 0 && (
                   <Card>
-                    <p className="mb-1 text-sm font-semibold">Pièces jointes</p>
+                    <p className="mb-1 flex items-center gap-1.5 text-sm font-semibold"><Deco icon={ICONS.FileText} size={15} className="text-brand-600" />Pièces jointes</p>
                     <ul className="text-xs text-ink-mute">
                       {t.attachments.map((a) => <li key={a.id}>{a.filename} · {Math.round(a.size / 1024)} Ko · {a.digestAlgo}:{a.digest.slice(0, 12)}…</li>)}
                     </ul>
@@ -190,7 +191,7 @@ export function SupportTicket() {
                 <Section title="Actions de traitement" hint="Chaque action est contrôlée par le serveur selon le statut et votre rôle.">
                   <div className="flex flex-wrap gap-2">
                     {t.actions.filter((a) => a.action !== "ESCALATE").map((a) => (
-                      <Button key={a.action} variant="secondary" onClick={() => { setPending({ action: a.action, label: a.label, needsMessage: a.requiresMessage, needsReason: a.requiresReason }); setMessage(""); setReason(""); }}>{a.label}</Button>
+                      <Button key={a.action} variant="secondary" onClick={() => { setPending({ action: a.action, label: a.label, needsMessage: a.requiresMessage, needsReason: a.requiresReason }); setMessage(""); setReason(""); }}><Deco icon={iconForText(a.label, ICONS.Check)} size={16} />{a.label}</Button>
                     ))}
                   </div>
                 </Section>

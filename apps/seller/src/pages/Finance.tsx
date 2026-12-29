@@ -2,19 +2,20 @@ import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, type SellerPayoutRow, type SellerSettlementBatchRow, type SellerTransaction, type SettlementBatchStatus } from "@nakul/api-client";
-import { Alert, Badge, Button, Card, EmptyState, formatDate, formatMoney, useApi } from "@nakul/ui";
-import { Page, Pager, QueryBoundary, Section, cx, useUrlState } from "../components/ui.js";
+import { Alert, Badge, Button, Card, formatDate, formatMoney, useApi } from "@nakul/ui";
+import { Page, Pager, QueryBoundary, Section, cx, useUrlState, EmptyState } from "../components/ui.js";
+import { Deco, iconForText, ICONS } from "../components/icons.js";
 import { download, toCsv } from "../lib/csv.js";
 
 function Tabs() {
-  const t = ({ isActive }: { isActive: boolean }) => cx("rounded-lg px-3 py-2 text-sm font-medium", isActive ? "bg-brand-600 text-white" : "bg-white text-ink-soft hover:bg-mist");
-  return <nav aria-label="Sections financières" className="flex gap-2"><NavLink to="/finances" end className={t}>Vue d'ensemble</NavLink><NavLink to="/finances/transactions" className={t}>Transactions</NavLink></nav>;
+  const t = ({ isActive }: { isActive: boolean }) => cx("inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium", isActive ? "bg-brand-600 text-white" : "bg-white text-ink-soft hover:bg-mist");
+  return <nav aria-label="Sections financières" className="flex flex-wrap gap-2"><NavLink to="/finances" end className={t}><Deco icon={ICONS.LayoutDashboard} size={16} />Vue d'ensemble</NavLink><NavLink to="/finances/transactions" className={t}><Deco icon={ICONS.Receipt} size={16} />Transactions</NavLink></nav>;
 }
 
 function Amount({ label, value, note, tone, provisional }: { label: string; value: string; note: string; tone?: "strong"; provisional?: boolean }) {
   return (
     <Card className={cx("p-4", tone === "strong" && "border-brand-200 bg-brand-50", provisional && "border-dashed border-millet bg-amber-50/40")}>
-      <p className="flex items-center gap-2 text-sm text-ink-mute">{label}{provisional && <Badge tone="warning">Provisoire</Badge>}</p>
+      <p className="flex items-center gap-2 text-sm text-ink-mute"><Deco icon={iconForText(label)} size={16} className="shrink-0 text-brand-600" />{label}{provisional && <Badge tone="warning">Provisoire</Badge>}</p>
       <p className="tabular mt-1 text-2xl font-bold">{value}</p>
       <p className="mt-1 text-xs text-ink-mute">{note}</p>
     </Card>
@@ -99,7 +100,7 @@ function Payouts({ payoutsSupported }: { payoutsSupported: boolean }) {
                     <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={selected.length === d.eligible.length} onChange={(e) => setSelected(e.target.checked ? d.eligible.map((r) => r.sellerOrderId) : [])} />Tout sélectionner</label>
                     <div className="flex items-center gap-3">
                       <span className="text-sm text-ink-soft">Sélection : <strong className="tabular">{formatMoney(total, d.currency)}</strong></span>
-                      <Button loading={request.isPending} disabled={!canAsk} onClick={() => request.mutate(selected)}>Demander un versement</Button>
+                      <Button loading={request.isPending} disabled={!canAsk} onClick={() => request.mutate(selected)}><Deco icon={ICONS.Banknote} size={16} />Demander un versement</Button>
                     </div>
                   </div>
                   {belowMin && <p className="p-3 text-sm text-amber-700">Le montant minimum d'un versement est {formatMoney(d.minPayoutMinor, d.currency)}.</p>}
@@ -138,7 +139,7 @@ function Payouts({ payoutsSupported }: { payoutsSupported: boolean }) {
                       <td className="p-3 text-xs text-ink-mute">{b.providerReference ?? "—"}</td>
                     </tr>))}</tbody></table></div>
               )}
-              <p className="text-sm"><Link className="font-semibold text-brand-700 underline" to="/finances/transactions">Voir le détail des transactions</Link></p>
+              <p className="text-sm"><Link className="inline-flex items-center gap-1.5 font-semibold text-brand-700 underline" to="/finances/transactions"><Deco icon={ICONS.Receipt} size={15} />Voir le détail des transactions</Link></p>
             </>
           );
         }}
@@ -175,7 +176,7 @@ export function Transactions() {
     <Page title="Transactions" actions={<Tabs />}>
       <div className="flex flex-wrap items-end gap-3">
         <div><label htmlFor="type" className="mb-1 block text-sm font-medium">Type</label><select id="type" className="rounded-lg border border-slate-300 px-3 py-2 text-sm" value={kind} onChange={(e) => url.set({ type: e.target.value })}><option value="">Tous</option>{Object.entries(KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
-        <Button variant="secondary" loading={busy} onClick={() => void exportAll()}>Exporter (CSV)</Button>
+        <Button variant="secondary" loading={busy} onClick={() => void exportAll()}><Deco icon={ICONS.Download} size={16} />Exporter (CSV)</Button>
       </div>
       {err && <Alert tone="danger">{err}</Alert>}
       <QueryBoundary q={q} title="Transactions">

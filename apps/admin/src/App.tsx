@@ -1,6 +1,9 @@
 import { Suspense, lazy } from "react";
 import { NavLink, Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
-import { Alert, Badge, Card, ErrorState, LoginForm, Loading, useLogout, useMe } from "@nakul/ui";
+import { Alert, Badge, Card, LoginForm, Loading, useLogout, useMe } from "@nakul/ui";
+import type { LucideIcon } from "lucide-react";
+import { ErrorState } from "./components/ui.js";
+import { Deco, ICONS } from "./components/icons.js";
 import { STAFF_LABEL } from "./lib/labels.js";
 import { Dashboard } from "./pages/Dashboard.js";
 import { Stores } from "./pages/Stores.js";
@@ -34,7 +37,7 @@ function Login() {
   if (me.data?.role === "ADMIN") return <Navigate to="/" replace />;
   return (
     <div className="mx-auto max-w-sm px-4 py-16">
-      <h1 className="mb-1 text-2xl font-bold text-brand-700">ÑAKUL DARA</h1>
+      <h1 className="mb-1 flex items-center gap-2.5 text-2xl font-bold text-brand-700"><Deco icon={ICONS.ShieldCheck} size={26} />ÑAKUL DARA</h1>
       <p className="mb-6 text-slate-600">Administration</p>
       <Card><LoginForm allowedRoles={["ADMIN"]} onSuccess={() => nav("/")} /></Card>
     </div>
@@ -42,22 +45,22 @@ function Login() {
 }
 
 /** Entrées de navigation : affichées selon les permissions que le SERVEUR a calculées pour ce compte. */
-const NAV: Array<{ to: string; label: string; perm: string | null; end?: boolean }> = [
-  { to: "/", label: "Tableau de bord", perm: "dashboard.view", end: true },
-  { to: "/boutiques", label: "Boutiques", perm: "sellers.view" },
-  { to: "/catalogue", label: "Catalogue", perm: "catalog.view" },
-  { to: "/moderation", label: "Modération", perm: "catalog.view" },
-  { to: "/rayons", label: "Catégories", perm: "catalog.view" },
-  { to: "/commandes", label: "Commandes", perm: "orders.view" },
-  { to: "/logistique", label: "Logistique", perm: "logistics.view" },
-  { to: "/repartition", label: "Centre logistique", perm: "logistics.view" },
-  { to: "/finances", label: "Finances", perm: "finance.view" },
-  { to: "/litiges", label: "Litiges", perm: "claims.view" },
-  { to: "/support", label: "Support", perm: "claims.view" },
-  { to: "/cas", label: "Cas à traiter", perm: "cases.handle" },
-  { to: "/audit", label: "Journal d'audit", perm: "audit.view" },
-  { to: "/acces", label: "Accès du personnel", perm: "access.view" },
-  { to: "/bientot", label: "À venir", perm: null },
+const NAV: Array<{ to: string; label: string; perm: string | null; icon: LucideIcon; end?: boolean }> = [
+  { to: "/", label: "Tableau de bord", perm: "dashboard.view", icon: ICONS.LayoutDashboard, end: true },
+  { to: "/boutiques", label: "Boutiques", perm: "sellers.view", icon: ICONS.Store },
+  { to: "/catalogue", label: "Catalogue", perm: "catalog.view", icon: ICONS.LayoutGrid },
+  { to: "/moderation", label: "Modération", perm: "catalog.view", icon: ICONS.Stamp },
+  { to: "/rayons", label: "Catégories", perm: "catalog.view", icon: ICONS.Tags },
+  { to: "/commandes", label: "Commandes", perm: "orders.view", icon: ICONS.ShoppingBag },
+  { to: "/logistique", label: "Logistique", perm: "logistics.view", icon: ICONS.Truck },
+  { to: "/repartition", label: "Centre logistique", perm: "logistics.view", icon: ICONS.Route },
+  { to: "/finances", label: "Finances", perm: "finance.view", icon: ICONS.Wallet },
+  { to: "/litiges", label: "Litiges", perm: "claims.view", icon: ICONS.Scale },
+  { to: "/support", label: "Support", perm: "claims.view", icon: ICONS.LifeBuoy },
+  { to: "/cas", label: "Cas à traiter", perm: "cases.handle", icon: ICONS.ListTodo },
+  { to: "/audit", label: "Journal d'audit", perm: "audit.view", icon: ICONS.ScrollText },
+  { to: "/acces", label: "Accès du personnel", perm: "access.view", icon: ICONS.UserCog },
+  { to: "/bientot", label: "À venir", perm: null, icon: ICONS.Sparkles },
 ];
 
 function Shell() {
@@ -69,19 +72,19 @@ function Shell() {
   if (!me.data) return <Navigate to="/connexion" replace />;
   if (me.data.role !== "ADMIN") return <div className="mx-auto max-w-md py-16"><Alert tone="danger">Accès réservé aux administrateurs.</Alert></div>;
   const perms = new Set(me.data.permissions ?? []);
-  const link = ({ isActive }: { isActive: boolean }) => `block rounded-lg px-3 py-2 text-sm font-medium ${isActive ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-50"}`;
+  const link = ({ isActive }: { isActive: boolean }) => `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${isActive ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-50"}`;
   return (
     <div className="min-h-screen md:flex">
       <aside className="border-b border-slate-200 p-4 md:w-60 md:shrink-0 md:border-b-0 md:border-r">
-        <p className="text-lg font-extrabold text-brand-700">ÑAKUL DARA</p>
+        <p className="flex items-center gap-2 text-lg font-extrabold text-brand-700"><Deco icon={ICONS.ShieldCheck} size={20} />ÑAKUL DARA</p>
         <p className="text-xs text-slate-600">Administration · {me.data.name}</p>
         <p className="mb-4 mt-1">{me.data.staffRole ? <Badge>{STAFF_LABEL[me.data.staffRole]}</Badge> : <Badge tone="danger">Aucun rôle attribué</Badge>}</p>
         <nav aria-label="Navigation administration">
           <ul className="flex flex-wrap gap-1 md:flex-col">
-            {NAV.filter((n) => n.perm === null || perms.has(n.perm)).map((n) => <li key={n.to}><NavLink to={n.to} end={n.end === true} className={link}>{n.label}</NavLink></li>)}
+            {NAV.filter((n) => n.perm === null || perms.has(n.perm)).map((n) => <li key={n.to}><NavLink to={n.to} end={n.end === true} className={link}><Deco icon={n.icon} size={17} />{n.label}</NavLink></li>)}
           </ul>
         </nav>
-        <button className="mt-4 text-sm text-slate-600 hover:underline" onClick={() => logout.mutate(undefined, { onSuccess: () => nav("/connexion") })}>Déconnexion</button>
+        <button className="mt-4 inline-flex items-center gap-2 text-sm text-slate-600 hover:underline" onClick={() => logout.mutate(undefined, { onSuccess: () => nav("/connexion") })}><Deco icon={ICONS.LogOut} size={16} />Déconnexion</button>
       </aside>
       <main id="contenu" className="min-w-0 flex-1 p-4 md:p-6">
         {perms.size === 0 && <div className="mb-4"><Alert tone="warning">Votre compte n'a aucune permission. Demandez à un super administrateur de vous attribuer un rôle.</Alert></div>}

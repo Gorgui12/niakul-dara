@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Badge, Button, Card, formatMoney, STATE_LABEL, useApi } from "@nakul/ui";
 import type { StoreDecision } from "@nakul/api-client";
 import { Kpi, Page, QueryBoundary, ReasonDialog, Section, errMsg } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { dateTime, pct } from "../lib/fmt.js";
 import { DECISION_LABEL, MODERATION, STORE_STATUS } from "../lib/labels.js";
 
@@ -35,7 +36,7 @@ export function StoreDetail() {
         return (
           <>
             <Card className="space-y-2 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-bold">{d.store.name}</h2><Badge tone={st.tone}>{st.label}</Badge></div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-xl font-bold"><Deco icon={ICONS.Store} size={20} className="text-brand-600" />{d.store.name}</h2><Badge tone={st.tone}>{st.label}</Badge></div>
               <p className="text-sm text-ink-soft">{d.store.city} · {d.owner.name} · {d.owner.email}{d.store.phone ? ` · ${d.store.phone}` : ""} · inscrite le {dateTime(d.store.createdAt)}</p>
               {d.store.address && <p className="text-sm text-ink-soft">Adresse : {d.store.address}</p>}
               {d.store.description && <p className="text-sm">{d.store.description}</p>}
@@ -43,7 +44,7 @@ export function StoreDetail() {
               {done && <Alert tone="success">{done}</Alert>}
               {m.error && <Alert tone="danger">{errMsg(m.error)}</Alert>}
               {d.allowedDecisions.length > 0
-                ? <div className="flex flex-wrap gap-2 pt-1">{d.allowedDecisions.map((x) => <Button key={x} variant={x === "APPROVE" || x === "REACTIVATE" ? "primary" : x === "REQUEST_INFO" ? "secondary" : "danger"} loading={m.isPending && !pending} onClick={() => go(x)}>{DECISION_LABEL[x]}</Button>)}</div>
+                ? <div className="flex flex-wrap gap-2 pt-1">{d.allowedDecisions.map((x) => <Button key={x} variant={x === "APPROVE" || x === "REACTIVATE" ? "primary" : x === "REQUEST_INFO" ? "secondary" : "danger"} loading={m.isPending && !pending} onClick={() => go(x)}><Deco icon={x === "APPROVE" ? ICONS.CheckCircle2 : x === "REACTIVATE" ? ICONS.RefreshCw : x === "REQUEST_INFO" ? ICONS.MessageSquareWarning : x === "SUSPEND" ? ICONS.Ban : ICONS.XCircle} size={16} />{DECISION_LABEL[x]}</Button>)}</div>
                 : <p className="text-xs text-ink-mute">Aucune décision disponible pour votre rôle ou pour cet état.</p>}
             </Card>
             <ReasonDialog open={pending !== null} title={pending ? DECISION_LABEL[pending] : ""} intro={pending ? HINT[pending] : undefined} confirmLabel="Confirmer" danger={pending === "REJECT" || pending === "SUSPEND"} busy={m.isPending} error={m.error ? errMsg(m.error) : null}

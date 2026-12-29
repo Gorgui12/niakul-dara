@@ -2,16 +2,17 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { SellerSummary, TodoItem } from "@nakul/api-client";
-import { Alert, Badge, Card, EmptyState, STATE_LABEL, formatMoney, useApi, useMe } from "@nakul/ui";
+import { Alert, Badge, Card, STATE_LABEL, formatMoney, useApi, useMe } from "@nakul/ui";
 import { BarChart, ShareBars, dayPoints } from "../components/charts.js";
-import { Kpi, Page, QueryBoundary, Section, cx } from "../components/ui.js";
+import { Kpi, Page, QueryBoundary, Section, cx, EmptyState } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { PERIODS, delta, duration, greeting, pct, periodRange } from "../lib/fmt.js";
 import type { ParcelState } from "@nakul/api-client";
 
 const PRIORITY = { 1: { label: "Urgent", tone: "danger" as const, icon: "!" }, 2: { label: "Important", tone: "warning" as const, icon: "•" }, 3: { label: "À améliorer", tone: "info" as const, icon: "○" } };
 
 function Todo({ items }: { items: TodoItem[] }) {
-  if (items.length === 0) return <Card><p className="font-medium">Rien à traiter pour le moment.</p><p className="text-sm text-ink-mute">Les nouvelles commandes, ruptures de stock et réclamations apparaîtront ici dès qu'elles existent.</p></Card>;
+  if (items.length === 0) return <Card><div className="flex items-center gap-2.5"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-700"><Deco icon={ICONS.CheckCircle2} size={20} /></span><p className="font-medium">Rien à traiter pour le moment.</p></div><p className="mt-1 text-sm text-ink-mute">Les nouvelles commandes, ruptures de stock et réclamations apparaîtront ici dès qu'elles existent.</p></Card>;
   return (
     <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
       {items.map((t) => (
@@ -19,6 +20,7 @@ function Todo({ items }: { items: TodoItem[] }) {
           <Link to={t.href} className="flex items-center gap-3 p-4 hover:bg-mist">
             <span aria-hidden className="tabular grid h-9 min-w-9 place-items-center rounded-full bg-brand-50 px-2 font-bold text-brand-700">{t.count}</span>
             <span className="min-w-0 flex-1"><span className="block font-semibold">{t.title}</span><span className="block text-sm text-ink-mute">{t.detail}</span></span>
+            <Deco icon={t.priority === 1 ? ICONS.AlertTriangle : t.priority === 2 ? ICONS.Clock : ICONS.Sparkles} size={18} className={t.priority === 1 ? "shrink-0 text-red-600" : t.priority === 2 ? "shrink-0 text-amber-600" : "shrink-0 text-brand-600"} />
             <Badge tone={PRIORITY[t.priority].tone}>{PRIORITY[t.priority].label}</Badge>
           </Link>
         </li>
@@ -104,7 +106,7 @@ export function Dashboard() {
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Période analysée" className="inline-flex overflow-hidden rounded-lg border border-brand-200 bg-white">
-            {PERIODS.map((p) => <button key={p.id} aria-pressed={days === p.days} onClick={() => setDays(p.days)} className={cx("px-3 py-2 text-sm font-medium", days === p.days ? "bg-brand-600 text-white" : "text-ink-soft hover:bg-mist")}>{p.label}</button>)}
+            {PERIODS.map((p) => <button key={p.id} aria-pressed={days === p.days} onClick={() => setDays(p.days)} className={cx("inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium", days === p.days ? "bg-brand-600 text-white" : "text-ink-soft hover:bg-mist")}><Deco icon={ICONS.CalendarDays} size={14} />{p.label}</button>)}
           </div>
         </div>
       }
@@ -112,15 +114,15 @@ export function Dashboard() {
       {store && <p className="-mt-4 text-sm text-ink-mute">{store.name} · {store.city}</p>}
       {steps && steps.done < steps.total && (
         <Card className="border-millet bg-amber-50/50">
-          <p className="font-semibold">Profil boutique : {steps.done} étape{steps.done > 1 ? "s" : ""} sur {steps.total}</p>
+          <p className="flex items-center gap-2 font-semibold"><Deco icon={ICONS.ListChecks} size={18} className="shrink-0 text-brand-700" />{`Profil boutique : ${steps.done} étape${steps.done > 1 ? "s" : ""} sur ${steps.total}`}</p>
           <div className="mt-2 h-2 rounded-full bg-white" role="progressbar" aria-valuemin={0} aria-valuemax={steps.total} aria-valuenow={steps.done} aria-label="Progression du profil"><div className="h-2 rounded-full bg-millet" style={{ width: `${(steps.done / steps.total) * 100}%` }} /></div>
-          <p className="mt-2 text-sm text-ink-soft">Prochaine étape : {steps.steps.find((x) => !x.done)?.label}. <Link to="/profil" className="font-semibold text-brand-700 underline">Voir la checklist</Link></p>
+          <p className="mt-2 text-sm text-ink-soft">Prochaine étape : {steps.steps.find((x) => !x.done)?.label}. <Link to="/profil" className="inline-flex items-center gap-1 font-semibold text-brand-700 underline">Voir la checklist<Deco icon={ICONS.ArrowRight} size={14} /></Link></p>
         </Card>
       )}
       <div className="flex flex-wrap gap-2" aria-label="Raccourcis">
-        <Link to="/produits/nouveau" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Ajouter un produit</Link>
-        <Link to="/produits/import" className="rounded-lg border border-brand-200 bg-white px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">Importer des produits</Link>
-        <Link to="/finances" className="rounded-lg border border-brand-200 bg-white px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">Voir les finances</Link>
+        <Link to="/produits/nouveau" className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"><Deco icon={ICONS.Plus} size={16} />Ajouter un produit</Link>
+        <Link to="/produits/import" className="inline-flex items-center gap-2 rounded-lg border border-brand-200 bg-white px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"><Deco icon={ICONS.Upload} size={16} />Importer des produits</Link>
+        <Link to="/finances" className="inline-flex items-center gap-2 rounded-lg border border-brand-200 bg-white px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"><Deco icon={ICONS.Wallet} size={16} />Voir les finances</Link>
       </div>
       <QueryBoundary q={summary} title="Tableau de bord">{(s) => <Content s={s} days={days} />}</QueryBoundary>
       {summary.isFetching && !summary.isLoading && <Alert tone="info">Actualisation…</Alert>}

@@ -2,12 +2,14 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, type CatalogItem } from "@nakul/api-client";
-import { Alert, Badge, Button, Card, EmptyState, TextField, formatMoney, formatDate, useApi } from "@nakul/ui";
-import { Confirmed, ConfirmDialog, Page, Pager, QueryBoundary, cx, useUrlState } from "../components/ui.js";
+import { Alert, Badge, Button, Card, TextField, formatMoney, formatDate, useApi } from "@nakul/ui";
+import { Confirmed, ConfirmDialog, Page, Pager, QueryBoundary, cx, useUrlState, EmptyState } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { download, toCsv } from "../lib/csv.js";
 
 const LIMIT = 25;
 const STATUS = [["", "Tous"], ["published", "Publiés"], ["draft", "Brouillons"], ["pending", "En modération"], ["rejected", "Rejetés"]] as const;
+const STATUS_ICON = { "": ICONS.LayoutGrid, published: ICONS.Eye, draft: ICONS.EyeOff, pending: ICONS.Stamp, rejected: ICONS.XCircle } as const;
 const STOCK = [["", "Tous les stocks"], ["out", "Ruptures"], ["low", "Stock faible"], ["ok", "En stock"]] as const;
 const SORT = [["updated", "Modifiés récemment"], ["sales_desc", "Plus vendus"], ["price_asc", "Prix croissant"], ["price_desc", "Prix décroissant"], ["title", "Nom (A–Z)"], ["stock_asc", "Stock croissant"]] as const;
 
@@ -66,9 +68,9 @@ export function Products() {
     <Page
       title="Produits"
       actions={<div className="flex flex-wrap gap-2">
-        <Link to="/produits/import" className="rounded-lg border border-brand-200 bg-white px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">Importer</Link>
-        <Button variant="secondary" loading={exporting !== null} onClick={() => { setExportError(null); setExporting(0); exportAll(api, { q: params.q, status: params.status, stock: params.stock, sort: params.sort }, setExporting).catch((e) => setExportError(e instanceof ApiError ? e.message : "Export impossible")).finally(() => setExporting(null)); }}>Exporter (CSV)</Button>
-        <Button onClick={() => nav("/produits/nouveau")}>Nouveau produit</Button>
+        <Link to="/produits/import" className="inline-flex items-center gap-2 rounded-lg border border-brand-200 bg-white px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"><Deco icon={ICONS.Upload} size={16} />Importer</Link>
+        <Button variant="secondary" loading={exporting !== null} onClick={() => { setExportError(null); setExporting(0); exportAll(api, { q: params.q, status: params.status, stock: params.stock, sort: params.sort }, setExporting).catch((e) => setExportError(e instanceof ApiError ? e.message : "Export impossible")).finally(() => setExporting(null)); }}><Deco icon={ICONS.Download} size={16} />Exporter (CSV)</Button>
+        <Button onClick={() => nav("/produits/nouveau")}><Deco icon={ICONS.Plus} size={16} />Nouveau produit</Button>
       </div>}
     >
       {notice && <Confirmed onClose={() => setNotice(null)}>{notice}</Confirmed>}
@@ -81,30 +83,30 @@ export function Products() {
               <div className="flex flex-wrap gap-1" role="group" aria-label="Filtrer par statut">
                 {STATUS.map(([v, l]) => {
                   const n = v === "" ? d.counts.all : v === "published" ? d.counts.published : v === "draft" ? d.counts.draft : v === "pending" ? d.counts.pending : d.counts.rejected;
-                  return <button key={v} aria-pressed={params.status === v} onClick={() => url.set({ statut: v })} className={cx("rounded-full border px-3 py-1 text-sm", params.status === v ? "border-brand-600 bg-brand-600 text-white" : "border-brand-200 bg-white text-ink-soft hover:bg-mist")}>{l} <span className="tabular opacity-80">{n}</span></button>;
+                  return <button key={v} aria-pressed={params.status === v} onClick={() => url.set({ statut: v })} className={cx("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm", params.status === v ? "border-brand-600 bg-brand-600 text-white" : "border-brand-200 bg-white text-ink-soft hover:bg-mist")}><Deco icon={STATUS_ICON[v]} size={14} />{l} <span className="tabular opacity-80">{n}</span></button>;
                 })}
               </div>
               <form role="search" className="grid gap-3 sm:grid-cols-[1fr_auto_auto]" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); url.set({ q: String(f.get("q") ?? "").trim() }); }}>
                 <TextField label="Rechercher (nom, référence, catégorie)" name="q" defaultValue={params.q} key={params.q} />
                 <div><label htmlFor="stk" className="mb-1 block text-sm font-medium text-slate-700">Stock</label><select id="stk" className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" value={params.stock} onChange={(e) => url.set({ stock: e.target.value })}>{STOCK.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
                 <div><label htmlFor="srt" className="mb-1 block text-sm font-medium text-slate-700">Trier par</label><select id="srt" className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" value={params.sort} onChange={(e) => url.set({ tri: e.target.value === "updated" ? "" : e.target.value })}>{SORT.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
-                <div className="sm:col-span-3"><Button type="submit" variant="secondary">Rechercher</Button></div>
+                <div className="sm:col-span-3"><Button type="submit" variant="secondary"><Deco icon={ICONS.Search} size={16} />Rechercher</Button></div>
               </form>
             </Card>
 
             {selected.size > 0 && (
               <div role="region" aria-label="Actions groupées" className="flex flex-wrap items-center gap-2 rounded-lg bg-brand-50 p-3 text-sm">
                 <span className="font-semibold">{selected.size} sélectionné{selected.size > 1 ? "s" : ""}</span>
-                <Button variant="secondary" onClick={() => setConfirm("publish")}>Publier</Button>
-                <Button variant="secondary" onClick={() => setConfirm("unpublish")}>Mettre en brouillon</Button>
-                <Button variant="ghost" onClick={() => setSelected(new Set())}>Tout désélectionner</Button>
+                <Button variant="secondary" onClick={() => setConfirm("publish")}><Deco icon={ICONS.Eye} size={16} />Publier</Button>
+                <Button variant="secondary" onClick={() => setConfirm("unpublish")}><Deco icon={ICONS.EyeOff} size={16} />Mettre en brouillon</Button>
+                <Button variant="ghost" onClick={() => setSelected(new Set())}><Deco icon={ICONS.X} size={16} />Tout désélectionner</Button>
               </div>
             )}
 
             {d.total === 0 ? (
               filtered
                 ? <EmptyState title="Aucun produit ne correspond">Modifiez ou <button className="underline" onClick={() => url.set({ q: "", statut: "", stock: "" })}>effacez les filtres</button>.</EmptyState>
-                : <EmptyState title="Aucun produit">Créez votre premier produit ou importez un fichier CSV : il sera publié après modération.<div className="mt-3 flex justify-center gap-2"><Link className="font-semibold text-brand-700 underline" to="/produits/nouveau">Nouveau produit</Link><Link className="font-semibold text-brand-700 underline" to="/produits/import">Importer</Link></div></EmptyState>
+                : <EmptyState title="Aucun produit">Créez votre premier produit ou importez un fichier CSV : il sera publié après modération.<div className="mt-3 flex justify-center gap-2"><Link className="inline-flex items-center gap-1 font-semibold text-brand-700 underline" to="/produits/nouveau"><Deco icon={ICONS.Plus} size={14} />Nouveau produit</Link><Link className="inline-flex items-center gap-1 font-semibold text-brand-700 underline" to="/produits/import"><Deco icon={ICONS.Upload} size={14} />Importer</Link></div></EmptyState>
             ) : (
               <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white" aria-label="Liste des produits">
                 <li className="hidden grid-cols-[2rem_1fr_8rem_9rem_9rem] gap-3 bg-mist px-4 py-2 text-xs font-semibold uppercase text-ink-mute md:grid"><span /><span>Produit</span><span>Prix</span><span>Stock</span><span>Statut</span></li>

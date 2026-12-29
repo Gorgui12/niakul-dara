@@ -2,8 +2,9 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, type StockMove, type StockRow } from "@nakul/api-client";
-import { Alert, Badge, Button, Card, EmptyState, TextField, formatDate, useApi } from "@nakul/ui";
-import { Confirmed, Page, QueryBoundary, Section, cx, useUrlState } from "../components/ui.js";
+import { Alert, Badge, Button, Card, TextField, formatDate, useApi } from "@nakul/ui";
+import { Confirmed, Page, QueryBoundary, Section, cx, useUrlState, EmptyState } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 
 const KIND: Record<StockMove["kind"], string> = { INITIAL: "Stock initial", ADJUSTMENT: "Ajustement", SALE: "Vente (colis collecté)" };
 const LEVEL = { out: { label: "Rupture", tone: "danger" as const }, low: { label: "Stock faible", tone: "warning" as const }, ok: { label: "OK", tone: "success" as const } };
@@ -23,7 +24,7 @@ function Adjust({ row, onDone }: { row: StockRow; onDone: (msg: string) => void 
     <form className="mt-3 grid gap-3 rounded-lg bg-mist p-3 sm:grid-cols-[8rem_1fr_auto]" onSubmit={(e) => { e.preventDefault(); if (valid) m.mutate(); }} aria-label={`Ajuster ${row.title}`}>
       <TextField label="Nouveau stock physique" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} hint={`Minimum ${row.reserved} (réservé par des commandes).`} />
       <TextField label="Motif (obligatoire)" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Réception fournisseur, casse, inventaire…" maxLength={200} />
-      <div className="flex items-end gap-2"><Button type="submit" loading={m.isPending} disabled={!valid}>Enregistrer</Button><Button type="button" variant="ghost" onClick={() => onDone("")}>Annuler</Button></div>
+      <div className="flex items-end gap-2"><Button type="submit" loading={m.isPending} disabled={!valid}><Deco icon={ICONS.Check} size={16} />Enregistrer</Button><Button type="button" variant="ghost" onClick={() => onDone("")}><Deco icon={ICONS.X} size={16} />Annuler</Button></div>
       {m.error && <div className="sm:col-span-3"><Alert tone="danger">{m.error instanceof ApiError ? m.error.message : "Ajustement impossible"}</Alert></div>}
     </form>
   );
@@ -49,10 +50,10 @@ export function Stock() {
           <>
             <div className="flex flex-wrap items-end gap-3">
               <div className="flex flex-wrap gap-1" role="group" aria-label="Filtrer par niveau">
-                {chips.map(([v, l, n]) => <button key={v} aria-pressed={level === v} onClick={() => url.set({ niveau: v })} className={cx("rounded-full border px-3 py-1 text-sm", level === v ? "border-brand-600 bg-brand-600 text-white" : "border-brand-200 bg-white text-ink-soft hover:bg-mist")}>{l}{n !== undefined && <> <span className="tabular opacity-80">{n}</span></>}</button>)}
+                {chips.map(([v, l, n]) => <button key={v} aria-pressed={level === v} onClick={() => url.set({ niveau: v })} className={cx("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm", level === v ? "border-brand-600 bg-brand-600 text-white" : "border-brand-200 bg-white text-ink-soft hover:bg-mist")}><Deco icon={v === "out" ? ICONS.PackageX : v === "low" ? ICONS.PackageSearch : v === "ok" ? ICONS.CheckCircle2 : ICONS.LayoutGrid} size={14} />{l}{n !== undefined && <> <span className="tabular opacity-80">{n}</span></>}</button>)}
               </div>
               <form role="search" className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); url.set({ q: String(new FormData(e.currentTarget).get("q") ?? "").trim() }); }}>
-                <TextField label="Rechercher" name="q" defaultValue={term} key={term} /><Button type="submit" variant="secondary">OK</Button>
+                <TextField label="Rechercher" name="q" defaultValue={term} key={term} /><Button type="submit" variant="secondary"><Deco icon={ICONS.Search} size={16} />OK</Button>
               </form>
             </div>
             {d.items.length === 0 ? <EmptyState title={d.counts.all === 0 ? "Aucun produit" : "Aucun produit pour ce filtre"}>{d.counts.all === 0 ? <Link className="underline" to="/produits/nouveau">Créez un produit</Link> : "Changez de filtre."}</EmptyState> : (
@@ -66,7 +67,7 @@ export function Stock() {
                         <div className="tabular flex justify-between md:block md:text-right"><dt className="md:sr-only">Réservé</dt><dd>{r.reserved}</dd></div>
                         <div className="tabular flex justify-between font-semibold md:block md:text-right"><dt className="md:sr-only">Disponible</dt><dd>{r.available}</dd></div>
                         <div className="tabular flex justify-between md:block md:text-right"><dt className="md:sr-only">Seuil</dt><dd>{r.lowStockAt}</dd></div></dl>
-                      <div className="flex items-center justify-between gap-2"><Badge tone={LEVEL[r.level].tone}>{LEVEL[r.level].label}</Badge><Button variant="secondary" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>Ajuster</Button></div>
+                      <div className="flex items-center justify-between gap-2"><Badge tone={LEVEL[r.level].tone}>{LEVEL[r.level].label}</Badge><Button variant="secondary" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}><Deco icon={ICONS.SlidersHorizontal} size={15} />Ajuster</Button></div>
                     </div>
                     {open === r.id && <Adjust row={r} onDone={(msg) => { setOpen(null); if (msg) setNotice(msg); }} />}
                   </li>

@@ -1,11 +1,12 @@
 import { useState, type ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Badge, Button, Card, EmptyState, SelectField, TextField, useApi } from "@nakul/ui";
+import { Alert, Badge, Button, Card, SelectField, TextField, useApi } from "@nakul/ui";
 import type {
   DriverStatus, FailureReason, LogisticsDriver, LogisticsIncident, LogisticsMission,
   LogisticsParcel, LogisticsParcelState, MissionState, MissionType, VehicleType,
 } from "@nakul/api-client";
-import { ConfirmDialog, Kpi, Page, QueryBoundary, ReasonDialog, errMsg, useUrlState } from "../components/ui.js";
+import { ConfirmDialog, Kpi, Page, QueryBoundary, ReasonDialog, errMsg, useUrlState, EmptyState } from "../components/ui.js";
+import { Deco, ICONS, iconForText } from "../components/icons.js";
 import {
   DRIVER_STATUS, DRIVER_VERIFICATION, FAILURE_REASON, INCIDENT_KIND, L_PARCEL_STATE, MISSION_STATE,
   MISSION_TYPE_LABEL, VEHICLE_TYPE,
@@ -59,9 +60,9 @@ function Overview() {
           <Kpi label="Incidents ouverts" value={d.incidentsOpen} strong={d.incidentsOpen > 0} />
         </div>
         <div className="grid gap-3 lg:grid-cols-3">
-          <Card><h2 className="mb-2 text-sm font-semibold">Colis par état</h2><ul className="space-y-1 text-sm">{PARCEL_ORDER.map((s) => <li key={s} className="flex items-center justify-between"><span>{L_PARCEL_STATE[s].label}</span><span className="tabular font-semibold">{d.parcels[s] ?? 0}</span></li>)}</ul></Card>
-          <Card><h2 className="mb-2 text-sm font-semibold">Missions par état</h2><ul className="space-y-1 text-sm">{MISSION_ORDER.map((s) => <li key={s} className="flex items-center justify-between"><span>{MISSION_STATE[s].label}</span><span className="tabular font-semibold">{d.missions[s] ?? 0}</span></li>)}</ul></Card>
-          <Card><h2 className="mb-2 text-sm font-semibold">Livreurs par état</h2><ul className="space-y-1 text-sm">{DRIVER_ORDER.map((s) => <li key={s} className="flex items-center justify-between"><span>{DRIVER_STATUS[s].label}</span><span className="tabular font-semibold">{d.drivers[s] ?? 0}</span></li>)}</ul><p className="mt-3 text-xs text-ink-mute">Missions en retard : {d.overdueMissions} · {dateTime(d.generatedAt)}</p></Card>
+          <Card><h2 className="mb-2 flex items-center gap-2 text-sm font-semibold"><Deco icon={ICONS.Package} size={16} className="text-brand-600" />Colis par état</h2><ul className="space-y-1 text-sm">{PARCEL_ORDER.map((s) => <li key={s} className="flex items-center justify-between"><span>{L_PARCEL_STATE[s].label}</span><span className="tabular font-semibold">{d.parcels[s] ?? 0}</span></li>)}</ul></Card>
+          <Card><h2 className="mb-2 flex items-center gap-2 text-sm font-semibold"><Deco icon={ICONS.Route} size={16} className="text-brand-600" />Missions par état</h2><ul className="space-y-1 text-sm">{MISSION_ORDER.map((s) => <li key={s} className="flex items-center justify-between"><span>{MISSION_STATE[s].label}</span><span className="tabular font-semibold">{d.missions[s] ?? 0}</span></li>)}</ul></Card>
+          <Card><h2 className="mb-2 flex items-center gap-2 text-sm font-semibold"><Deco icon={ICONS.Bike} size={16} className="text-brand-600" />Livreurs par état</h2><ul className="space-y-1 text-sm">{DRIVER_ORDER.map((s) => <li key={s} className="flex items-center justify-between"><span>{DRIVER_STATUS[s].label}</span><span className="tabular font-semibold">{d.drivers[s] ?? 0}</span></li>)}</ul><p className="mt-3 text-xs text-ink-mute">Missions en retard : {d.overdueMissions} · {dateTime(d.generatedAt)}</p></Card>
         </div>
       </div>
     )}</QueryBoundary>
@@ -85,7 +86,7 @@ function RegisterDriverForm() {
   const ok = name.trim().length >= 2 && phone.trim().length >= 6 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) && password.length >= 8;
   return (
     <Card className="space-y-3">
-      <h2 className="text-sm font-semibold">Enregistrer un livreur</h2>
+      <h2 className="flex items-center gap-2 text-sm font-semibold"><Deco icon={ICONS.Bike} size={16} className="text-brand-600" />Enregistrer un livreur</h2>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         <TextField label="Nom" value={name} onChange={(e) => setName(e.target.value)} required />
         <TextField label="Téléphone" value={phone} onChange={(e) => setPhone(e.target.value)} required />
@@ -97,7 +98,7 @@ function RegisterDriverForm() {
       <TextField label="Zones (séparées par des virgules)" value={zones} onChange={(e) => setZones(e.target.value)} hint="Facultatif. Ex. : Dakar-Plateau, Médina" />
       {m.error && <Alert tone="danger">{errMsg(m.error)}</Alert>}
       <p className="text-xs text-ink-mute">Le compte livreur est créé, vérifié et relié automatiquement. Transmettez l'e-mail et le mot de passe au livreur pour qu'il se connecte à l'application livreur.</p>
-      <Button loading={m.isPending} disabled={!ok} onClick={() => m.mutate()}>Enregistrer</Button>
+      <Button loading={m.isPending} disabled={!ok} onClick={() => m.mutate()}><Deco icon={ICONS.Save} size={16} />Enregistrer</Button>
     </Card>
   );
 }
@@ -130,14 +131,14 @@ function DriverCard({ d, canManage }: { d: LogisticsDriver; canManage: boolean }
           {unlink.error && <Alert tone="danger">{errMsg(unlink.error)}</Alert>}
           {avail.error && <Alert tone="danger">{errMsg(avail.error)}</Alert>}
           <div className="flex flex-wrap gap-2">
-            {d.verification !== "VERIFIED" && <Button loading={decision.isPending} onClick={() => decision.mutate("VERIFIED")}>Vérifier</Button>}
-            {d.verification !== "REJECTED" && <Button variant="danger" loading={decision.isPending} onClick={() => decision.mutate("REJECTED")}>Refuser</Button>}
-            {d.status === "SUSPENDED" ? <Button variant="secondary" loading={avail.isPending} onClick={() => avail.mutate("UNAVAILABLE")}>Réactiver</Button> : <Button variant="secondary" onClick={() => setSuspend(true)}>Suspendre</Button>}
-            {d.accountId && <Button variant="secondary" loading={unlink.isPending} onClick={() => unlink.mutate()}>Délier le compte</Button>}
+            {d.verification !== "VERIFIED" && <Button loading={decision.isPending} onClick={() => decision.mutate("VERIFIED")}><Deco icon={ICONS.ShieldCheck} size={16} />Vérifier</Button>}
+            {d.verification !== "REJECTED" && <Button variant="danger" loading={decision.isPending} onClick={() => decision.mutate("REJECTED")}><Deco icon={ICONS.XCircle} size={16} />Refuser</Button>}
+            {d.status === "SUSPENDED" ? <Button variant="secondary" loading={avail.isPending} onClick={() => avail.mutate("UNAVAILABLE")}><Deco icon={ICONS.CheckCircle2} size={16} />Réactiver</Button> : <Button variant="secondary" onClick={() => setSuspend(true)}><Deco icon={ICONS.Ban} size={16} />Suspendre</Button>}
+            {d.accountId && <Button variant="secondary" loading={unlink.isPending} onClick={() => unlink.mutate()}><Deco icon={ICONS.UserMinus} size={16} />Délier le compte</Button>}
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-[16rem] flex-1"><TextField label="E-mail du compte livreur (relier ou réaffecter)" type="email" value={accountEmail} onChange={(e) => setAccountEmail(e.target.value)} /></div>
-            <Button variant="secondary" loading={link.isPending} disabled={!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(accountEmail.trim())} onClick={() => link.mutate()}>Relier / Réaffecter</Button>
+            <Button variant="secondary" loading={link.isPending} disabled={!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(accountEmail.trim())} onClick={() => link.mutate()}><Deco icon={ICONS.Link2} size={16} />Relier / Réaffecter</Button>
           </div>
         </div>
       )}
@@ -177,7 +178,7 @@ function RegisterParcelForm() {
   const ok = !!orderId.trim() && !!sellerOrderId.trim() && !!store.trim() && !!storeName.trim() && locOk(pickup) && locOk(dest);
   return (
     <Card className="space-y-3">
-      <h2 className="text-sm font-semibold">Enregistrer un colis</h2>
+      <h2 className="flex items-center gap-2 text-sm font-semibold"><Deco icon={ICONS.Package} size={16} className="text-brand-600" />Enregistrer un colis</h2>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <TextField label="Commande" value={orderId} onChange={(e) => setOrderId(e.target.value)} required />
         <TextField label="Commande vendeur" value={sellerOrderId} onChange={(e) => setSellerOrderId(e.target.value)} required />
@@ -188,7 +189,7 @@ function RegisterParcelForm() {
       <LocationFields title="Destination (acheteur)" v={dest} set={setDest} />
       <TextField label="Description" value={desc} onChange={(e) => setDesc(e.target.value)} hint="Facultatif" />
       {m.error && <Alert tone="danger">{errMsg(m.error)}</Alert>}
-      <Button loading={m.isPending} disabled={!ok} onClick={() => m.mutate()}>Enregistrer le colis</Button>
+      <Button loading={m.isPending} disabled={!ok} onClick={() => m.mutate()}><Deco icon={ICONS.Save} size={16} />Enregistrer le colis</Button>
     </Card>
   );
 }
@@ -204,8 +205,8 @@ function Parcels() {
       <div className="space-y-4">
         {canManage && <RegisterParcelForm />}
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrer par état">
-          <Button variant={!state ? "primary" : "secondary"} aria-pressed={!state} onClick={() => u.set({ etat: "" })}>Tous</Button>
-          {PARCEL_ORDER.map((s) => <Button key={s} variant={state === s ? "primary" : "secondary"} aria-pressed={state === s} onClick={() => u.set({ etat: s })}>{L_PARCEL_STATE[s].label}</Button>)}
+          <Button variant={!state ? "primary" : "secondary"} aria-pressed={!state} onClick={() => u.set({ etat: "" })}><Deco icon={ICONS.LayoutGrid} size={16} />Tous</Button>
+          {PARCEL_ORDER.map((s) => <Button key={s} variant={state === s ? "primary" : "secondary"} aria-pressed={state === s} onClick={() => u.set({ etat: s })}><Deco icon={iconForText(L_PARCEL_STATE[s].label, ICONS.Package)} size={16} />{L_PARCEL_STATE[s].label}</Button>)}
         </div>
         {list.length === 0 ? <EmptyState title="Aucun colis">Aucun colis dans cette vue.</EmptyState> : (
           <ul className="space-y-2">
@@ -241,7 +242,7 @@ function CreateMissionForm({ parcels }: { parcels: LogisticsParcel[] }) {
   const ok = !!pick && locOk(pickup) && locOk(dest);
   return (
     <Card className="space-y-3">
-      <h2 className="text-sm font-semibold">Créer une mission</h2>
+      <h2 className="flex items-center gap-2 text-sm font-semibold"><Deco icon={ICONS.Route} size={16} className="text-brand-600" />Créer une mission</h2>
       <Alert tone="info">Le code de remise est généré par le serveur et transmis au destinataire. Il n'est jamais stocké en clair.</Alert>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         <SelectField label="Type" value={type} onChange={(e) => setType(e.target.value as MissionType)}><option value="DELIVERY">Livraison</option><option value="RETURN_PICKUP">Reprise retour</option></SelectField>
@@ -252,7 +253,7 @@ function CreateMissionForm({ parcels }: { parcels: LogisticsParcel[] }) {
       <LocationFields title="Destination" v={dest} set={setDest} />
       {m.error && <Alert tone="danger">{errMsg(m.error)}</Alert>}
       {m.isSuccess && m.data && <Alert tone="success">Mission {m.data.mission.reference} créée. Code de remise à communiquer au destinataire : <span className="tabular font-bold">{m.data.deliveryCode}</span></Alert>}
-      <Button loading={m.isPending} disabled={!ok} onClick={() => m.mutate()}>Créer la mission</Button>
+      <Button loading={m.isPending} disabled={!ok} onClick={() => m.mutate()}><Deco icon={ICONS.Plus} size={16} />Créer la mission</Button>
     </Card>
   );
 }
@@ -292,9 +293,9 @@ function MissionCard({ mission, drivers, canManage }: { mission: LogisticsMissio
                 {assignable.map((d) => <option key={d.id} value={d.id}>{d.name} · {DRIVER_STATUS[d.status].label}</option>)}
               </SelectField>
             </div>
-            {canAssign ? <Button loading={assign.isPending} disabled={!driverId} onClick={() => assign.mutate()}>Affecter</Button>
-              : <Button variant="secondary" loading={reassign.isPending} disabled={!driverId} onClick={() => reassign.mutate()}>Réaffecter</Button>}
-            <Button variant="danger" onClick={() => setCancel(true)}>Annuler</Button>
+            {canAssign ? <Button loading={assign.isPending} disabled={!driverId} onClick={() => assign.mutate()}><Deco icon={ICONS.UserCheck} size={16} />Affecter</Button>
+              : <Button variant="secondary" loading={reassign.isPending} disabled={!driverId} onClick={() => reassign.mutate()}><Deco icon={ICONS.Route} size={16} />Réaffecter</Button>}
+            <Button variant="danger" onClick={() => setCancel(true)}><Deco icon={ICONS.X} size={16} />Annuler</Button>
           </div>
         </div>
       )}
@@ -341,7 +342,7 @@ function IncidentCard({ i, canManage }: { i: LogisticsIncident; canManage: boole
           {m.error && <Alert tone="danger">{errMsg(m.error)}</Alert>}
           <div className="flex items-center gap-2">
             <SelectField label="Motif (traçabilité)" value={kind} onChange={(e) => setKind(e.target.value as FailureReason)}>{REASONS.map((r) => <option key={r} value={r}>{FAILURE_REASON[r]}</option>)}</SelectField>
-            <Button onClick={() => setResolve(true)}>Résoudre</Button>
+            <Button onClick={() => setResolve(true)}><Deco icon={ICONS.CheckCircle2} size={16} />Résoudre</Button>
           </div>
           <ReasonDialog open={resolve} title="Résoudre l'incident" intro={FAILURE_REASON[kind]} label="Note de résolution" confirmLabel="Marquer résolu" busy={m.isPending} error={m.error ? errMsg(m.error) : null} onCancel={() => setResolve(false)} onConfirm={(note) => m.mutate(note)} />
         </>
@@ -365,7 +366,7 @@ export function Dispatch() {
   return (
     <Page title="Centre logistique">
       <Alert tone="info">Coordination des colis et des livreurs du dernier kilomètre. Les décisions (affectation, vérification, résolution) sont prises côté serveur et journalisées ; l'interface ne fait que les déclencher.</Alert>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Sections">{TABS.map(([k, label]) => <Button key={k} variant={tab === k ? "primary" : "secondary"} aria-pressed={tab === k} onClick={() => u.set({ onglet: k })}>{label}</Button>)}</div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Sections">{TABS.map(([k, label]) => <Button key={k} variant={tab === k ? "primary" : "secondary"} aria-pressed={tab === k} onClick={() => u.set({ onglet: k })}><Deco icon={k === "livreurs" ? ICONS.Bike : k === "colis" ? ICONS.Package : k === "missions" ? ICONS.Route : k === "incidents" ? ICONS.AlertTriangle : ICONS.LayoutDashboard} size={16} />{label}</Button>)}</div>
       {tab === "apercu" && <Overview />}
       {tab === "livreurs" && <Drivers />}
       {tab === "colis" && <Parcels />}

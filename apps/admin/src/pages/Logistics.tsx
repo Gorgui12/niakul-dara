@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Badge, Button, Card, EmptyState, STATE_LABEL, stateTone, useApi } from "@nakul/ui";
-import { Kpi, Page, Pager, QueryBoundary, useUrlState } from "../components/ui.js";
+import { Alert, Badge, Button, Card, STATE_LABEL, stateTone, useApi } from "@nakul/ui";
+import { Kpi, Page, Pager, QueryBoundary, useUrlState, EmptyState } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { dateTime, duration } from "../lib/fmt.js";
 
 const LIMIT = 20;
@@ -14,7 +15,7 @@ export function Logistics() {
   return (
     <Page title="Logistique">
       <Alert tone="info">Suivi des colis tel qu'enregistré par la plateforme. Aucun transporteur réel n'est intégré : pas de numéro de suivi ni d'étiquette (voir <Link className="underline" to="/bientot">fonctions à venir</Link>). Les seuils de retard sont des valeurs techniques à valider par le métier.</Alert>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Vue">{VIEWS.map(([k, label]) => <Button key={k} variant={u.get("filtre") === k ? "primary" : "secondary"} aria-pressed={u.get("filtre") === k} onClick={() => u.set({ filtre: k })}>{label}{q.data && k ? ` (${q.data.counts[k] ?? 0})` : ""}</Button>)}</div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Vue">{VIEWS.map(([k, label]) => <Button key={k} variant={u.get("filtre") === k ? "primary" : "secondary"} aria-pressed={u.get("filtre") === k} onClick={() => u.set({ filtre: k })}><Deco icon={k === "retards" ? ICONS.Timer : k === "preparation" ? ICONS.PackageSearch : k === "ready" ? ICONS.PackageCheck : k === "transit" ? ICONS.Truck : k === "incidents" ? ICONS.AlertTriangle : k === "returns" ? ICONS.RotateCcw : ICONS.LayoutGrid} size={16} />{label}{q.data && k ? ` (${q.data.counts[k] ?? 0})` : ""}</Button>)}</div>
       <QueryBoundary q={q} title="Logistique">{(d) => (
         <>
           <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">

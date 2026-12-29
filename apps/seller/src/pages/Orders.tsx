@@ -2,8 +2,9 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, type SellerAction, type SellerOrder } from "@nakul/api-client";
-import { Alert, Badge, Button, Card, EmptyState, STATE_LABEL, TextField, formatDate, formatMoney, stateTone, useApi } from "@nakul/ui";
-import { Page, QueryBoundary, useUrlState } from "../components/ui.js";
+import { Alert, Badge, Button, Card, STATE_LABEL, TextField, formatDate, formatMoney, stateTone, useApi } from "@nakul/ui";
+import { Page, QueryBoundary, useUrlState, EmptyState } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { ACTION_LABEL, FILTER_STATES, NEXT_STEP } from "../lib/orders.js";
 
 export function EarningsLine({ o }: { o: Pick<SellerOrder, "earnings"> }) {
@@ -29,16 +30,16 @@ export function Actions({ o, onDone }: { o: Pick<SellerOrder, "id" | "actions">;
     <div className="space-y-2">
       {m.error && <Alert tone="danger">{m.error instanceof ApiError ? (m.error.code === "INVALID_STATE" ? "Cette commande a déjà changé d'état : la liste a été actualisée. " : "") + m.error.message : "Action impossible"}</Alert>}
       <div className="flex flex-wrap gap-2">
-        {has("accept") && <Button loading={m.isPending} onClick={() => m.mutate({ a: "accept" })}>Accepter</Button>}
-        {has("reject") && <Button variant="danger" disabled={m.isPending} onClick={() => setRejecting(true)}>Refuser</Button>}
-        {has("prepare") && <Button loading={m.isPending} onClick={() => m.mutate({ a: "prepare" })}>Commencer la préparation</Button>}
-        {has("ready") && <Button loading={m.isPending} onClick={() => m.mutate({ a: "ready" })}>Marquer prête pour collecte</Button>}
+        {has("accept") && <Button loading={m.isPending} onClick={() => m.mutate({ a: "accept" })}><Deco icon={ICONS.Check} size={16} />Accepter</Button>}
+        {has("reject") && <Button variant="danger" disabled={m.isPending} onClick={() => setRejecting(true)}><Deco icon={ICONS.X} size={16} />Refuser</Button>}
+        {has("prepare") && <Button loading={m.isPending} onClick={() => m.mutate({ a: "prepare" })}><Deco icon={ICONS.PackageSearch} size={16} />Commencer la préparation</Button>}
+        {has("ready") && <Button loading={m.isPending} onClick={() => m.mutate({ a: "ready" })}><Deco icon={ICONS.PackageCheck} size={16} />Marquer prête pour collecte</Button>}
       </div>
       {rejecting && (
         <form className="max-w-md space-y-2 rounded-lg border border-red-200 bg-red-50 p-3" onSubmit={(e) => { e.preventDefault(); if (reason.trim()) m.mutate({ a: "reject", reason }); }}>
           <TextField label="Motif du refus (obligatoire, visible par le support)" value={reason} onChange={(e) => setReason(e.target.value)} required />
           <p className="text-xs text-ink-soft">Action définitive : le client sera remboursé et le stock libéré.</p>
-          <div className="flex gap-2"><Button variant="danger" type="submit" loading={m.isPending} disabled={!reason.trim()}>Confirmer le refus</Button><Button variant="ghost" type="button" onClick={() => setRejecting(false)}>Annuler</Button></div>
+          <div className="flex gap-2"><Button variant="danger" type="submit" loading={m.isPending} disabled={!reason.trim()}><Deco icon={ICONS.XCircle} size={16} />Confirmer le refus</Button><Button variant="ghost" type="button" onClick={() => setRejecting(false)}><Deco icon={ICONS.X} size={16} />Annuler</Button></div>
         </form>
       )}
     </div>
@@ -59,12 +60,12 @@ export function Orders() {
         <TextField label="Rechercher (n° de colis, de commande ou produit)" name="q" defaultValue={term} key={term} />
         <div><label htmlFor="etat" className="mb-1 block text-sm font-medium text-slate-700">État</label>
           <select id="etat" className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" value={state} onChange={(e) => url.set({ etat: e.target.value })}><option value="">Tous les états</option>{FILTER_STATES.map((s) => <option key={s} value={s}>{STATE_LABEL[s]}</option>)}</select></div>
-        <Button type="submit" variant="secondary">Rechercher</Button>
+        <Button type="submit" variant="secondary"><Deco icon={ICONS.Search} size={16} />Rechercher</Button>
       </form>
       <p className="-mt-3 text-xs text-ink-mute">La liste se rafraîchit automatiquement toutes les 15 secondes (ce n'est pas du temps réel). {q.isFetching && !q.isLoading ? "Actualisation…" : ""}</p>
       <QueryBoundary q={q} title="Commandes">
         {(list) => list.length === 0 ? (
-          filtered ? <EmptyState title="Aucune commande pour ces critères"><button className="underline" onClick={() => url.set({ etat: "", q: "" })}>Effacer les filtres</button></EmptyState>
+          filtered ? <EmptyState title="Aucune commande pour ces critères"><button className="inline-flex items-center gap-1 underline" onClick={() => url.set({ etat: "", q: "" })}><Deco icon={ICONS.RotateCcw} size={14} />Effacer les filtres</button></EmptyState>
             : <EmptyState title="Aucune commande payée">Les commandes apparaissent ici une fois le paiement confirmé.</EmptyState>
         ) : (
           <ul className="space-y-4">
@@ -74,7 +75,7 @@ export function Orders() {
                 <li key={o.id}>
                   <Card className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div><Link to={`/commandes/${o.id}`} className="font-semibold text-brand-700 hover:underline">Colis {o.id}</Link><p className="text-xs text-ink-mute">Commande {o.orderId} · {formatDate(o.createdAt)}</p></div>
+                      <div><Link to={`/commandes/${o.id}`} className="inline-flex items-center gap-1.5 font-semibold text-brand-700 hover:underline"><Deco icon={ICONS.Package} size={15} />{`Colis ${o.id}`}</Link><p className="text-xs text-ink-mute">Commande {o.orderId} · {formatDate(o.createdAt)}</p></div>
                       <Badge tone={stateTone(o.state)}>{STATE_LABEL[o.state]}</Badge>
                     </div>
                     <ul className="text-sm">{o.lines.map((l) => <li key={l.productId}>{l.quantity} × {l.title}</li>)}</ul>

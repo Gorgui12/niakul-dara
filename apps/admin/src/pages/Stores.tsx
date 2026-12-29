@@ -1,8 +1,9 @@
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Badge, Button, Card, EmptyState, SelectField, TextField, useApi } from "@nakul/ui";
+import { Alert, Badge, Button, Card, SelectField, TextField, useApi } from "@nakul/ui";
 import type { StoreStatus } from "@nakul/api-client";
-import { Page, Pager, QueryBoundary, errMsg, useUrlState } from "../components/ui.js";
+import { Page, Pager, QueryBoundary, errMsg, useUrlState, EmptyState } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { dateTime, pct } from "../lib/fmt.js";
 import { STORE_STATUS } from "../lib/labels.js";
 import { useCan } from "../lib/perm.js";
@@ -43,8 +44,8 @@ export function Stores() {
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge tone={STORE_STATUS[s.status].tone}>{STORE_STATUS[s.status].label}</Badge>
-                    {s.status === "PENDING" && can("sellers.decide") && <Button onClick={() => approve.mutate({ id: s.id, status: s.status })} loading={approve.isPending}>Valider</Button>}
-                    <Link className="text-sm font-semibold text-brand-700 underline" to={`/boutiques/${s.id}`}>Dossier</Link>
+                    {s.status === "PENDING" && can("sellers.decide") && <Button onClick={() => approve.mutate({ id: s.id, status: s.status })} loading={approve.isPending}><Deco icon={ICONS.CheckCircle2} size={16} />Valider</Button>}
+                    <Link className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 underline" to={`/boutiques/${s.id}`}><Deco icon={ICONS.FileText} size={14} />Dossier</Link>
                   </div>
                 </Card></li>
               ))}

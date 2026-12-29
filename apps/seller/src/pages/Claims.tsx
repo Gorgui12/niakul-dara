@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Badge, Card, EmptyState, STATE_LABEL, formatDate, formatMoney, stateTone, useApi } from "@nakul/ui";
-import { Page, QueryBoundary, Section } from "../components/ui.js";
+import { Alert, Badge, Card, STATE_LABEL, formatDate, formatMoney, stateTone, useApi } from "@nakul/ui";
+import { Page, QueryBoundary, Section, EmptyState } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { PRIORITY_LABEL, priorityTone, statusTone } from "../lib/support.js";
 
 export function Claims() {
@@ -25,7 +26,7 @@ export function Claims() {
                   <div className="flex flex-wrap items-center gap-2"><Badge tone={priorityTone(t.priority)}>Priorité {PRIORITY_LABEL[t.priority]}</Badge><Badge tone={statusTone(t.status)}>{t.statusLabel}</Badge></div>
                 </div>
                 <p className="text-xs text-ink-mute">{t.categoryLabel}{t.orderId ? <> · commande <Link className="underline" to={`/commandes/${t.orderId}`}>{t.orderId}</Link></> : null} · ouvert le {formatDate(t.createdAt)}</p>
-                <Link className="text-sm font-semibold text-brand-700 underline" to={`/reclamations/${t.id}`}>Ouvrir le dossier</Link>
+                <Link className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 underline" to={`/reclamations/${t.id}`}><Deco icon={ICONS.ArrowRight} size={14} />Ouvrir le dossier</Link>
               </Card></li>
             ))}</ul>
           )}

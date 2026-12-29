@@ -4,6 +4,7 @@ import type { SellerPeriodMetrics } from "@nakul/api-client";
 import { Alert, Card, formatMoney, useApi } from "@nakul/ui";
 import { BarChart, dayPoints } from "../components/charts.js";
 import { Page, QueryBoundary, Section, cx } from "../components/ui.js";
+import { Deco, ICONS } from "../components/icons.js";
 import { PERIODS, delta, duration, pct, periodRange } from "../lib/fmt.js";
 
 export function Analytics() {
@@ -18,7 +19,7 @@ export function Analytics() {
   return (
     <Page title="Analyses" actions={
       <div role="group" aria-label="Période analysée" className="inline-flex overflow-hidden rounded-lg border border-brand-200 bg-white">
-        {PERIODS.map((p) => <button key={p.id} aria-pressed={days === p.days} onClick={() => setDays(p.days)} className={cx("px-3 py-2 text-sm font-medium", days === p.days ? "bg-brand-600 text-white" : "text-ink-soft hover:bg-mist")}>{p.label}</button>)}
+        {PERIODS.map((p) => <button key={p.id} aria-pressed={days === p.days} onClick={() => setDays(p.days)} className={cx("inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium", days === p.days ? "bg-brand-600 text-white" : "text-ink-soft hover:bg-mist")}><Deco icon={ICONS.CalendarDays} size={14} />{p.label}</button>)}
       </div>}>
       <QueryBoundary q={q} title="Analyses">
         {(s) => {
